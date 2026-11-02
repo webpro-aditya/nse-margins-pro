@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
-import { RefreshCcw, User } from 'lucide-react';
+import { RefreshCcw, User, Eye } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
+import SettlementDetailModal from '@/Components/SettlementDetailModal';
+import SecurityDetailModal from '@/Components/SecurityDetailModal';
+import { formatAsOnDateTime } from '@/lib/utils';
 import '@/echo';
 
 interface CmMarginsProps {
@@ -14,6 +17,7 @@ interface CmMarginsProps {
     securityMargins?: any;
     settlementMargins?: any;
     segment: string;
+    error?: string;
 }
 
 export default function CmMargins({
@@ -23,7 +27,8 @@ export default function CmMargins({
     cliMargins: initialCli = [],
     securityMargins: initialSec = [],
     settlementMargins: initialSet = [],
-    segment
+    segment,
+    error
 }: CmMarginsProps) {
     const [viewMode, setViewMode] = useState<'total' | 'settlement' | 'security'>('total');
 
@@ -34,6 +39,30 @@ export default function CmMargins({
     const [secData, setSecData] = useState<any[]>(extractData(initialSec));
     const [setData, setSetData] = useState<any[]>(extractData(initialSet));
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [selectedSettlement, setSelectedSettlement] = useState<any | null>(null);
+    const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
+    const [selectedSecurity, setSelectedSecurity] = useState<any | null>(null);
+    const [isSecurityModalOpen, setIsSecurityModalOpen] = useState(false);
+
+    const handleOpenSettlementModal = (row: any) => {
+        setSelectedSettlement(row);
+        setIsSettlementModalOpen(true);
+    };
+
+    const handleCloseSettlementModal = () => {
+        setIsSettlementModalOpen(false);
+        setSelectedSettlement(null);
+    };
+
+    const handleOpenSecurityModal = (row: any) => {
+        setSelectedSecurity(row);
+        setIsSecurityModalOpen(true);
+    };
+
+    const handleCloseSecurityModal = () => {
+        setIsSecurityModalOpen(false);
+        setSelectedSecurity(null);
+    };
 
     // Sync state with props when pagination links are clicked and props change
     useEffect(() => {
@@ -75,8 +104,9 @@ export default function CmMargins({
         if (window.Echo) {
             window.Echo.private('margins')
                 .listen('MarginDataUpdated', (e: any) => {
-                    // We received a lightweight notification that data updated
-                    // Fetch the fresh data dynamically via Inertia partial reload
+                    const eventSegment = (e.dashboardData?.segment || e.segment || '').toLowerCase();
+                    if (eventSegment && eventSegment !== (segment || 'cm').toLowerCase()) return;
+
                     router.reload({
                         only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
                         preserveScroll: true,
@@ -93,10 +123,54 @@ export default function CmMargins({
 
         return () => {
             if (window.Echo) {
-                window.Echo.leaveChannel('margins');
+                window.Echo.leave('margins');
             }
         };
-    }, []);
+    }, [segment]);
+
+    // Background Auto-Refresh effect: polls every 30s during active browser session
+    useEffect(() => {
+        let isMounted = true;
+
+        const intervalId = setInterval(async () => {
+            if (document.visibilityState === 'visible' && !isRefreshing) {
+                try {
+                    await fetch('/api/margins/refresh', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                        },
+                        body: JSON.stringify({
+                            type: viewMode === 'total' ? 'total' : viewMode,
+                            segment: segment || 'cm'
+                        })
+                    });
+
+                    if (isMounted) {
+                        router.reload({
+                            only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
+                            preserveScroll: true,
+                            preserveState: true,
+                            onSuccess: (page: any) => {
+                                if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+                                if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+                                if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+                            }
+                        });
+                    }
+                } catch (err) {
+                    console.debug('Background margin poll check:', err);
+                }
+            }
+        }, 30000);
+
+        return () => {
+            isMounted = false;
+            clearInterval(intervalId);
+        };
+    }, [segment, viewMode, isRefreshing]);
 
     const handleRefresh = async () => {
         setIsRefreshing(true);
@@ -113,81 +187,90 @@ export default function CmMargins({
                     segment: segment
                 })
             });
-            
-            // Fallback: If websocket fails or takes too long, force a silent Inertia reload after 3s
-            setTimeout(() => {
-                router.reload({
-                    only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
-                    preserveScroll: true,
-                    preserveState: true,
-                    onSuccess: (page: any) => {
-                        if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                        if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                        if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                        setIsRefreshing(false);
-                    }
-                });
-            }, 3000);
-            
+
+            // Reload partial props immediately once refresh API completes
+            router.reload({
+                only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (page: any) => {
+                    if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+                    if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+                    if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+                },
+                onFinish: () => {
+                    setIsRefreshing(false);
+                }
+            });
         } catch (error) {
             console.error('Failed to refresh data:', error);
             setIsRefreshing(false);
         }
     };
 
-    const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || 'N/A';
-    const headerTmName = tmData?.[0]?.tm_cp_name || 'Trading Member';
+    const segUpper = (segment || 'cm').toUpperCase();
+    const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || '90377';
+    const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const latestTimestamp = (
+        viewMode === 'security'
+            ? (secData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+            : viewMode === 'settlement'
+                ? (setData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+                : tmData?.[0]?.updated_at
+    );
+    const asOnDateTime = formatAsOnDateTime(latestTimestamp);
 
     const getExportData = () => {
         if (viewMode === 'total') {
-            const headers = ['TM CODE', 'TM NAME', 'TM CASH', 'TM NON-CASH', 'TM/CP EFFECTIVE DEPOSIT', 'TM PROP / CP MARGINS', 'CLI MARGINS > 90%', 'NON-CASH BENEFIT FROM TM EXCESS CASH', 'NON-CASH BENEFIT FROM CM EXCESS COLLATERAL', 'TOTAL MARGINS', 'TM MARGIN UTILISATION', 'APPROX. AVAILABLE MARGIN'];
-            const rows = (tmData || []).map(row => [
-                row.tm_cp_code || '',
-                row.tm_cp_name || '',
-                row.cash_collateral ?? 0,
-                row.non_cash_collateral ?? 0,
-                row.effective_deposit ?? 0,
-                row.prop_margin ?? 0,
-                row.cli_margin ?? 0,
-                row.non_cash_ben_tm ?? 0,
-                row.non_cash_ben_cm ?? 0,
-                row.total_margin ?? 0,
-                `${row.utilization ?? 0}%`,
-                (row.effective_deposit || 0) - (row.total_margin || 0)
-            ]);
+            const headers = ['TM CODE', 'TM NAME', 'TM CASH', 'TM NON-CASH', 'TM/CP EFFECTIVE DEPOSIT', 'TM PROP / TRADE MARGINS', 'CLI MARGINS > 90%', 'NON-CASH BENEFIT FROM TM EXCESS CASH', 'NON-CASH BENEFIT FROM CM EXCESS COLLATERAL', 'TOTAL MARGINS', 'TM MARGIN UTILISATION', 'APPROX. AVAILABLE MARGIN'];
+            const rows = (tmData || []).map(row => {
+                const propVal = Number(row.prop_margin) || ((Number(row.trade_margin) || 0) + (Number(row.icmtm) || 0) + (Number(row.mtm_loss) || 0));
+                return [
+                    row.tm_cp_code || '',
+                    row.tm_cp_name || '',
+                    row.cash_collateral ?? 0,
+                    row.non_cash_collateral ?? 0,
+                    row.effective_deposit ?? 0,
+                    propVal,
+                    row.cli_margin ?? 0,
+                    row.non_cash_ben_tm ?? 0,
+                    row.non_cash_ben_cm ?? 0,
+                    row.total_margin ?? 0,
+                    `${row.utilization ?? 0}%`,
+                    (row.effective_deposit || 0) - (row.total_margin || 0),
+                ];
+            });
             return { headers, rows };
         } else if (viewMode === 'settlement') {
-            const headers = ['TM CODE', 'CLIENT CODE', 'SETTLEMENT NO.', 'UPFRONT MARGIN', 'ICMTM', 'MTM LOSS', 'TOTAL MARGINS'];
+            const headers = ['TM CODE', 'CLIENT CODE', 'SETTLEMENT TYPE & NO.', 'TOTAL MARGINS', 'UPFRONT MARGIN', 'ICMTM', 'MTM LOSS'];
             const rows = (setData || []).map(row => [
                 row.tm_cp_code || '',
                 row.cli_code || '',
                 row.settlement_typ_no || '',
+                row.total_margins ?? 0,
                 row.upfront_margin ?? 0,
                 row.icmtm ?? 0,
                 row.mtm_loss ?? 0,
-                row.total_margins ?? 0,
             ]);
             return { headers, rows };
         } else {
-            const headers = ['TM CODE', 'CLIENT CODE', 'SECURITY SYMBOL', 'SERIES', 'EXPIRY DATE', 'STRIKE PRICE', 'OPTION TYPE', 'QUANTITY', 'TOTAL MARGIN'];
+            const headers = ['TM CODE', 'CLIENT CODE', 'SETTLEMENT TYPE & NO.', 'SYMBOL & SERIES', 'UPFRONT MARGINS', 'EPI QUANTITY', 'EPI FUNDS'];
             const rows = (secData || []).map(row => [
                 row.tm_cp_code || '',
                 row.cli_code || '',
-                row.sec_symbol || '',
-                row.series || '',
-                row.expiry_date || '',
-                row.strike_price ?? 0,
-                row.opt_type || '',
-                row.qty ?? 0,
+                row.settlement_typ_no || '',
+                row.symb_ser || '',
                 row.total_margin ?? 0,
+                row.epi_qty ?? 0,
+                row.epi_funds ?? 0,
             ]);
             return { headers, rows };
         }
     };
 
     return (
-        <DashboardLayout header="RISK MANAGEMENT - CM">
-            <Head title="CM Margins" />
+        <DashboardLayout header={`RISK MANAGEMENT - ${segUpper}`}>
+            <Head title={`${segUpper} Margins`} />
 
             <div className="p-6 max-w-[1500px] mx-auto space-y-6">
 
@@ -198,11 +281,17 @@ export default function CmMargins({
                             <User className="h-6 w-6" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold text-slate-800">
-                                {headerTmName} ({headerTmCode})
-                            </h1>
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-xl font-bold text-slate-800">
+                                    {headerTmName} ({headerTmCode})
+                                </h1>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                    Live Sync Active
+                                </span>
+                            </div>
                             <p className="text-sm text-slate-500 mt-1 font-medium">
-                                Segment: CM &nbsp;|&nbsp; As-on Date/Time: {new Date().toLocaleString()}
+                                Segment: {segUpper} &nbsp;|&nbsp; As-on Date/Time: {asOnDateTime}
                             </p>
                         </div>
                     </div>
@@ -218,8 +307,8 @@ export default function CmMargins({
                         </div>
                         <ExportButtons
                             getData={getExportData}
-                            title={`CM ${viewMode.toUpperCase()} MARGINS`}
-                            segment="CM"
+                            title={`${segUpper} ${viewMode.toUpperCase()} MARGINS`}
+                            segment={segUpper}
                             memberCode={headerTmCode}
                         />
                     </div>
@@ -267,7 +356,7 @@ export default function CmMargins({
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">TM CASH (A)</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">TM NON-CASH (B)</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">TM/CP EFFECTIVE DEPOSIT (C=A+MIN(A,B))</th>
-                                        <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">TM PROP / CP MARGINS (D)</th>
+                                        <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">TM PROP / TRADE MARGINS (D)</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">CLI MARGINS &gt; 90% (E)</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">NON-CASH BENEFIT FROM TM EXCESS CASH (F)</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">NON-CASH BENEFIT FROM CM EXCESS COLLATERAL (G)</th>
@@ -279,6 +368,8 @@ export default function CmMargins({
                                 <tbody>
                                     {tmData && tmData.length > 0 ? tmData.map((row, i) => {
                                         const approxAvailable = (row.effective_deposit || 0) - (row.total_margin || 0);
+                                        const propVal = Number(row.prop_margin) || ((Number(row.trade_margin) || 0) + (Number(row.icmtm) || 0) + (Number(row.mtm_loss) || 0));
+                                        const hasBreakdown = (Number(row.trade_margin) || 0) > 0 || (Number(row.icmtm) || 0) > 0;
                                         return (
                                             <tr key={i} className="hover:bg-slate-50 border-b border-slate-200">
                                                 <td className="border border-slate-300 px-3 py-2 text-center">{row.tm_cp_code}</td>
@@ -286,7 +377,14 @@ export default function CmMargins({
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cash_collateral)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.non_cash_collateral)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right font-semibold text-slate-800">₹{Number(row.effective_deposit)?.toLocaleString()}</td>
-                                                <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.prop_margin)?.toLocaleString()}</td>
+                                                <td className="border border-slate-300 px-3 py-2 text-right">
+                                                    <div className="font-semibold text-slate-800">₹{Number(propVal)?.toLocaleString()}</div>
+                                                    {hasBreakdown && (
+                                                        <div className="text-[9px] text-slate-500 font-normal leading-tight">
+                                                            (Trade: ₹{Number(row.trade_margin)?.toLocaleString()} | ICMTM: ₹{Number(row.icmtm)?.toLocaleString()})
+                                                        </div>
+                                                    )}
+                                                </td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cli_margin)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.non_cash_ben_tm)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.non_cash_ben_cm)?.toLocaleString()}</td>
@@ -297,7 +395,7 @@ export default function CmMargins({
                                         );
                                     }) : (
                                         <tr>
-                                            <td colSpan={12} className="text-center p-8 text-slate-500 font-medium">No TM margin data available</td>
+                                            <td colSpan={12} className="text-center p-8 text-slate-500 font-medium">No {segUpper} margin data available</td>
                                         </tr>
                                     )}
                                 </tbody>
@@ -309,10 +407,15 @@ export default function CmMargins({
                     {/* 3. Settlement-Level Information (when viewMode is 'settlement') */}
                     {viewMode === 'settlement' && (
                         <div className="pt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                            <h3 className="font-bold text-slate-800 text-sm uppercase mb-3 flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                                SETTLEMENT-LEVEL INFORMATION
-                            </h3>
+                            <div className="flex justify-between items-center mb-3">
+                                <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                                    SETTLEMENT-LEVEL INFORMATION
+                                </h3>
+                                <span className="text-[11px] text-slate-500 font-medium">
+                                    💡 Click any row or "View" to view underlying scrip breakdown
+                                </span>
+                            </div>
                             <div className="overflow-x-auto border border-slate-300 rounded shadow-sm">
                                 <table className="w-full text-xs text-left border-collapse">
                                     <thead className="bg-[#800000] text-white">
@@ -324,11 +427,17 @@ export default function CmMargins({
                                             <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">UPFRONT MARGIN</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">ICMTM</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">MTM LOSS</th>
+                                            <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {setData && setData.length > 0 ? setData.map((row, i) => (
-                                            <tr key={i} className="hover:bg-amber-50/30 border-b border-slate-200">
+                                            <tr
+                                                key={i}
+                                                onClick={() => handleOpenSettlementModal(row)}
+                                                className="hover:bg-amber-100/50 cursor-pointer border-b border-slate-200 transition-colors group"
+                                                title="Click to view underlying securities details"
+                                            >
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center font-medium">{row.tm_cp_code}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center font-bold text-slate-800">{row.cli_code || '-'}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center font-bold text-slate-700">{row.settlement_typ_no}</td>
@@ -336,10 +445,18 @@ export default function CmMargins({
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center">₹{Number(row.upfront_margin)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center">₹{Number(row.icmtm)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center text-red-600">₹{Number(row.mtm_loss)?.toLocaleString()}</td>
+                                                <td className="border border-slate-300 px-3 py-2 text-center" onClick={(e) => { e.stopPropagation(); handleOpenSettlementModal(row); }}>
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-600 hover:text-white border border-indigo-200 rounded transition-colors"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" /> View
+                                                    </button>
+                                                </td>
                                             </tr>
                                         )) : (
                                             <tr>
-                                                <td colSpan={7} className="text-center p-8 text-slate-500 font-medium">No settlement level margin data available</td>
+                                                <td colSpan={8} className="text-center p-8 text-slate-500 font-medium">No {segUpper} settlement level margin data available</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -352,10 +469,15 @@ export default function CmMargins({
                     {/* 4. Security-Level Margin Details (when viewMode is 'security') */}
                     {viewMode === 'security' && (
                         <div className="pt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                            <h3 className="font-bold text-slate-800 text-sm uppercase mb-3 flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                SECURITY-LEVEL MARGIN DETAILS
-                            </h3>
+                            <div className="flex justify-between items-center mb-3">
+                                <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                    SECURITY-LEVEL MARGIN DETAILS
+                                </h3>
+                                <span className="text-[11px] text-slate-500 font-medium">
+                                    💡 Click any row or "View" to inspect full buy/sell, execution prices & margin details
+                                </span>
+                            </div>
                             <div className="overflow-x-auto border border-slate-300 rounded shadow-sm">
                                 <table className="w-full text-xs text-left border-collapse">
                                     <thead className="bg-[#800000] text-white">
@@ -367,11 +489,17 @@ export default function CmMargins({
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">UPFRONT MARGINS</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">EPI QUANTITY</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">EPI FUNDS</th>
+                                            <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {secData && secData.length > 0 ? secData.map((row, i) => (
-                                            <tr key={i} className="hover:bg-emerald-50/30 border-b border-slate-200">
+                                            <tr
+                                                key={i}
+                                                onClick={() => handleOpenSecurityModal(row)}
+                                                className="hover:bg-emerald-100/50 cursor-pointer border-b border-slate-200 transition-colors group"
+                                                title="Click to view complete security & trade details"
+                                            >
                                                 <td className="border border-slate-300 px-4 py-2 text-center font-medium">{row.tm_cp_code}</td>
                                                 <td className="border border-slate-300 px-4 py-2 text-center font-bold text-slate-800">{row.cli_code || '-'}</td>
                                                 <td className="border border-slate-300 px-4 py-2 text-center">{row.settlement_typ_no}</td>
@@ -379,10 +507,18 @@ export default function CmMargins({
                                                 <td className="border border-slate-300 px-4 py-2 text-right font-bold text-indigo-700">₹{Number(row.total_margin)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-4 py-2 text-right">{Number(row.epi_qty)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-4 py-2 text-right">₹{Number(row.epi_funds)?.toLocaleString()}</td>
+                                                <td className="border border-slate-300 px-3 py-1.5 text-center" onClick={(e) => { e.stopPropagation(); handleOpenSecurityModal(row); }}>
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-200 rounded transition-colors"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" /> View
+                                                    </button>
+                                                </td>
                                             </tr>
                                         )) : (
                                             <tr>
-                                                <td colSpan={7} className="text-center p-8 text-slate-500 font-medium">No security margin data available</td>
+                                                <td colSpan={8} className="text-center p-8 text-slate-500 font-medium">No {segUpper} security margin data available</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -394,7 +530,22 @@ export default function CmMargins({
 
                 </div>
             </div>
+
+            {/* Modal for Settlement Details */}
+            <SettlementDetailModal
+                isOpen={isSettlementModalOpen}
+                onClose={handleCloseSettlementModal}
+                settlement={selectedSettlement}
+                segment="cm"
+            />
+
+            {/* Modal for Security Details */}
+            <SecurityDetailModal
+                isOpen={isSecurityModalOpen}
+                onClose={handleCloseSecurityModal}
+                security={selectedSecurity}
+                segment="cm"
+            />
         </DashboardLayout>
     );
 }
-

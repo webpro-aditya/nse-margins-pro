@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
 import { RefreshCcw, User } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
+import { formatAsOnDateTime } from '@/lib/utils';
 import '@/echo';
 
 interface CoMarginsProps {
@@ -70,8 +71,9 @@ export default function CoMargins({
         if (window.Echo) {
             window.Echo.private('margins')
                 .listen('MarginDataUpdated', (e: any) => {
-                    console.log('ECHO RECEIVED:', e);
-                    if ((e.dashboardData?.segment || e.segment) !== segment) return;
+                    const eventSegment = (e.dashboardData?.segment || e.segment || '').toLowerCase();
+                    if (eventSegment && eventSegment !== (segment || 'co').toLowerCase()) return;
+
                     router.reload({ 
                         only: ['tmMargins', 'cliMargins', 'data'], 
                         preserveScroll: true, 
@@ -87,10 +89,53 @@ export default function CoMargins({
 
         return () => {
             if (window.Echo) {
-                window.Echo.leaveChannel('margins');
+                window.Echo.leave('margins');
             }
         };
     }, [segment]);
+
+    // Background Auto-Refresh effect: polls every 30s during active browser session
+    useEffect(() => {
+        let isMounted = true;
+
+        const intervalId = setInterval(async () => {
+            if (document.visibilityState === 'visible' && !isRefreshing) {
+                try {
+                    await fetch('/api/margins/refresh', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                        },
+                        body: JSON.stringify({
+                            type: viewMode === 'cli_margins' ? 'cli' : 'tm',
+                            segment: segment || 'co'
+                        })
+                    });
+
+                    if (isMounted) {
+                        router.reload({
+                            only: ['tmMargins', 'cliMargins', 'data'],
+                            preserveScroll: true,
+                            preserveState: true,
+                            onSuccess: (page: any) => {
+                                if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+                                if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
+                            }
+                        });
+                    }
+                } catch (err) {
+                    console.debug('Background margin poll check (CO):', err);
+                }
+            }
+        }, 30000);
+
+        return () => {
+            isMounted = false;
+            clearInterval(intervalId);
+        };
+    }, [segment, viewMode, isRefreshing]);
 
     const handleRefresh = async () => {
         setIsRefreshing(true);
@@ -107,22 +152,32 @@ export default function CoMargins({
                     segment: segment
                 })
             });
-            // Let the Echo listener handle the UI refresh when the data is ready!
-            // But as a fallback if WS fails, do a soft reload after a delay
-            setTimeout(() => {
-                if (isRefreshing) {
-                    router.reload({ only: ['tmMargins', 'cliMargins', 'data'], preserveScroll: true, preserveState: true });
+
+            // Reload partial props immediately once refresh API completes
+            router.reload({
+                only: ['tmMargins', 'cliMargins', 'data'],
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (page: any) => {
+                    if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+                    if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
+                },
+                onFinish: () => {
                     setIsRefreshing(false);
                 }
-            }, 6000);
+            });
         } catch (error) {
             console.error('Failed to refresh data:', error);
             setIsRefreshing(false);
         }
     };
 
-    const headerTmCode = tmData?.[0]?.tm_cp_code || 'N/A';
-    const headerTmName = tmData?.[0]?.tm_cp_name || 'Trading Member';
+    const headerTmCode = tmData?.[0]?.tm_cp_code || '90377';
+    const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const latestTimestamp = viewMode === 'cli_margins' 
+        ? (cliData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+        : tmData?.[0]?.updated_at;
+    const asOnDateTime = formatAsOnDateTime(latestTimestamp);
 
     const getExportData = () => {
         if (viewMode === 'total') {
@@ -179,11 +234,17 @@ export default function CoMargins({
                             <User className="h-6 w-6" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold text-slate-800">
-                                {headerTmName} ({headerTmCode})
-                            </h1>
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-xl font-bold text-slate-800">
+                                    {headerTmName} ({headerTmCode})
+                                </h1>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                    Live Sync Active
+                                </span>
+                            </div>
                             <p className="text-sm text-slate-500 mt-1 font-medium">
-                                Segment: {segment.toUpperCase()} &nbsp;|&nbsp; As-on Date/Time: {new Date().toLocaleString()}
+                                Segment: {segment.toUpperCase()} &nbsp;|&nbsp; As-on Date/Time: {asOnDateTime}
                             </p>
                         </div>
                     </div>

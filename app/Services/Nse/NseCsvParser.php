@@ -14,17 +14,31 @@ class NseCsvParser
         $segment = strtolower($segment);
         $parsedData = [];
 
+        // Flatten any rows that might be separated by caret '^' (as per NSE Derivatives spec)
+        $flattenedRows = [];
         foreach ($rawData as $rowString) {
-            $rowString = trim($rowString);
+            $rowString = trim((string) $rowString);
             if (empty($rowString)) {
                 continue;
             }
+            if (str_contains($rowString, '^')) {
+                foreach (explode('^', $rowString) as $subRow) {
+                    $subRow = trim($subRow);
+                    if (!empty($subRow)) {
+                        $flattenedRows[] = $subRow;
+                    }
+                }
+            } else {
+                $flattenedRows[] = $rowString;
+            }
+        }
 
+        foreach ($flattenedRows as $rowString) {
             // Sometimes the CSV has a trailing comma, sometimes not.
             $fields = str_getcsv($rowString, ',');
 
             $parsedData[] = match ($type) {
-                'cm' => $this->parseCmMargins($fields),
+                'cm' => $this->parseCmMargins($fields, $segment),
                 'tm' => $this->parseTmMargins($fields, $segment),
                 'cli' => $this->parseCliMargins($fields, $segment),
                 'security' => $this->parseSecurityMargin($fields, $segment),
@@ -36,8 +50,26 @@ class NseCsvParser
         return $parsedData;
     }
 
-    private function parseCmMargins(array $fields): array
+    private function parseCmMargins(array $fields, string $segment = 'cm'): array
     {
+        if (in_array($segment, ['fo', 'cd', 'co'])) {
+            return [
+                'memCode' => $this->getVal($fields, 0),
+                'cashCollateral' => $this->getFloat($fields, 1),
+                'nonCashCollateral' => $this->getFloat($fields, 2),
+                'effectiveDeposit' => $this->getFloat($fields, 4), // effeCollateral (D=A+C)
+                'propMargin' => $this->getFloat($fields, 5),
+                'tmMargin' => $this->getFloat($fields, 6), // tmExcessMargin
+                'totalMargin' => $this->getFloat($fields, 7),
+                'utilization' => $this->getFloat($fields, 9),
+                'iniMargin' => $this->getFloat($fields, 10),
+                'cobg' => $this->getFloat($fields, 11),
+                'deliveryMargin' => $this->getFloat($fields, 12),
+                'extrmeLossMargin' => $this->getFloat($fields, 13),
+                'mtmLoss' => $this->getFloat($fields, 14),
+            ];
+        }
+
         return [
             'memCode' => $this->getVal($fields, 0),
             'cashCollateral' => $this->getFloat($fields, 1),
@@ -95,22 +127,32 @@ class NseCsvParser
         }
 
         // CM segment
+        $propMargin = $this->getFloat($fields, 5);
+        $tradeMargin = $this->getFloat($fields, 14);
+        $icmtm = $this->getFloat($fields, 13);
+        $mtmLoss = $this->getFloat($fields, 12);
+
+        // In CM segment, field 5 is often 0; the TM proprietary/trade margin is tradeMargin + icmtm + mtmLoss
+        if ($propMargin == 0.0 && ($tradeMargin > 0 || $icmtm > 0 || $mtmLoss > 0)) {
+            $propMargin = $tradeMargin + $icmtm + $mtmLoss;
+        }
+
         return [
             'tmCpCode' => $this->getVal($fields, 0),
             'tmCpName' => $this->getVal($fields, 1),
             'cashCollateral' => $this->getFloat($fields, 2),
             'nonCashCollateral' => $this->getFloat($fields, 3),
             'effectiveDeposit' => $this->getFloat($fields, 4),
-            'propMargin' => $this->getFloat($fields, 5),
+            'propMargin' => $propMargin,
             'cliMargin' => $this->getFloat($fields, 6),
             'nonCashBenTM' => $this->getFloat($fields, 7),
             'nonCashBenCM' => $this->getFloat($fields, 8),
             'totalMargin' => $this->getFloat($fields, 9),
             'utilization' => $this->getFloat($fields, 10),
             'tmCpMargin' => $this->getFloat($fields, 11),
-            'mtmLoss' => $this->getFloat($fields, 12),
-            'icmtm' => $this->getFloat($fields, 13),
-            'tradeMargin' => $this->getFloat($fields, 14),
+            'mtmLoss' => $mtmLoss,
+            'icmtm' => $icmtm,
+            'tradeMargin' => $tradeMargin,
         ];
     }
 
@@ -194,7 +236,29 @@ class NseCsvParser
             ];
         }
 
-        // CM segment
+        // CM segment - Bulk report format (15 columns):
+        // TM Code,Stt. Type & No.,Client Code,Security,Total Margin,Net Qty,Net Val,Buy Qty,ICMTM,Sell Qty,Buy Val,Sell Val,EPI Qty,EPI Funds,EOD MTM Profit / Loss
+        if (count($fields) === 15) {
+            return [
+                'tmCpCode' => $this->getVal($fields, 0),
+                'settlementTypNo' => $this->getVal($fields, 1),
+                'cliCode' => $this->getVal($fields, 2),
+                'symbSer' => $this->getVal($fields, 3),
+                'totalMargin' => $this->getFloat($fields, 4),
+                'netQty' => $this->getFloat($fields, 5),
+                'netVal' => $this->getFloat($fields, 6),
+                'buyQty' => $this->getFloat($fields, 7),
+                'icmtm' => $this->getFloat($fields, 8),
+                'sellQty' => $this->getFloat($fields, 9),
+                'buyValue' => $this->getFloat($fields, 10),
+                'sellValue' => $this->getFloat($fields, 11),
+                'epiQty' => $this->getFloat($fields, 12),
+                'epiFunds' => $this->getFloat($fields, 13),
+                'eodMTM' => $this->getFloat($fields, 14),
+            ];
+        }
+
+        // CM segment - Standard API format
         return [
             'tmCpCode' => $this->getVal($fields, 0),
             'settlementTypNo' => $this->getVal($fields, 1),
@@ -228,7 +292,21 @@ class NseCsvParser
             ];
         }
 
-        // CM segment
+        // CM segment - Bulk report format (7 columns):
+        // TM Code,Stt. Type & No.,Client Code,Total Margin,Upfront Margin,ICMTM,EOD MTM Profit / Loss
+        if (count($fields) === 7) {
+            return [
+                'tmCpCode' => $this->getVal($fields, 0),
+                'settlementTypNo' => $this->getVal($fields, 1),
+                'cliCode' => $this->getVal($fields, 2),
+                'totalMargins' => $this->getFloat($fields, 3),
+                'upfrontMargin' => $this->getFloat($fields, 4),
+                'icmtm' => $this->getFloat($fields, 5),
+                'mtmLoss' => $this->getFloat($fields, 6),
+            ];
+        }
+
+        // CM segment - Standard API format
         return [
             'tmCpCode' => $this->getVal($fields, 0),
             'cliCode' => $this->getVal($fields, 1),

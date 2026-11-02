@@ -100,14 +100,6 @@ export default function V2Layout({ children }: PropsWithChildren) {
                                     CM
                                 </Button>
                             </Link>
-                            <Link href="/v2/margins/egr">
-                                <Button 
-                                    variant={url.startsWith('/v2/margins/egr') ? 'secondary' : 'ghost'} 
-                                    className="text-sm font-medium px-2.5"
-                                >
-                                    EGR
-                                </Button>
-                            </Link>
                             <Link href="/v2/margins/fo">
                                 <Button 
                                     variant={url.startsWith('/v2/margins/fo') ? 'secondary' : 'ghost'} 
@@ -174,10 +166,6 @@ export default function V2Layout({ children }: PropsWithChildren) {
                                                     <Link href="/v2/margins/cm" onClick={() => setServicesMenuOpen(false)} className="py-1 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1.5">
                                                         <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                                                         CM
-                                                    </Link>
-                                                    <Link href="/v2/margins/egr" onClick={() => setServicesMenuOpen(false)} className="py-1 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1.5">
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                                        EGR
                                                     </Link>
                                                     <Link href="/v2/margins/fo" onClick={() => setServicesMenuOpen(false)} className="py-1 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1.5">
                                                         <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
@@ -386,11 +374,6 @@ export default function V2Layout({ children }: PropsWithChildren) {
                             <Link href="/v2/margins/cm" onClick={() => setMobileMenuOpen(false)}>
                                 <Button variant="ghost" className="w-full justify-start text-xs">
                                     Margins (CM)
-                                </Button>
-                            </Link>
-                            <Link href="/v2/margins/egr" onClick={() => setMobileMenuOpen(false)}>
-                                <Button variant="ghost" className="w-full justify-start text-xs">
-                                    Margins (EGR)
                                 </Button>
                             </Link>
                             <Link href="/v2/margins/fo" onClick={() => setMobileMenuOpen(false)}>

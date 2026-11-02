@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Repositories\Contracts\MarginRepositoryInterface;
 use App\Services\Nse\NseApiService;
 use App\Events\MarginDataUpdated;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class MarginService
@@ -18,6 +19,47 @@ class MarginService
     {
         if (config('nse.mock_api')) {
             $this->ensureMockDataPopulated($memberCode, $segment);
+        } else {
+            // Live API mode: if today's TM margins are missing, fetch fresh data
+            $today = now()->toDateString();
+            $tmExists = \App\Models\TmMargin::where('tm_cp_code', $memberCode)
+                ->where('segment', strtoupper($segment))
+                ->whereDate('margin_date', $today)
+                ->exists();
+            if (!$tmExists) {
+                try {
+                    $this->refreshMargins('tm', $segment);
+                } catch (\Throwable $e) {
+                    Log::warning("Initial live TM margin fetch failed for {$segment}: " . $e->getMessage());
+                }
+            }
+
+            // Ensure SLB has all view data populated
+            if (strtolower($segment) === 'slb') {
+                $secExists = \App\Models\SecurityMargin::where('tm_cp_code', $memberCode)
+                    ->where('segment', 'SLB')
+                    ->whereDate('margin_date', $today)
+                    ->exists();
+                if (!$secExists) {
+                    try {
+                        $this->refreshMargins('security', $segment);
+                    } catch (\Throwable $e) {
+                        Log::warning("Initial live Security margin fetch failed for SLB: " . $e->getMessage());
+                    }
+                }
+
+                $setExists = \App\Models\SettlementMargin::where('tm_cp_code', $memberCode)
+                    ->where('segment', 'SLB')
+                    ->whereDate('margin_date', $today)
+                    ->exists();
+                if (!$setExists) {
+                    try {
+                        $this->refreshMargins('settlement', $segment);
+                    } catch (\Throwable $e) {
+                        Log::warning("Initial live Settlement margin fetch failed for SLB: " . $e->getMessage());
+                    }
+                }
+            }
         }
 
         return [
@@ -87,6 +129,16 @@ class MarginService
     public function refreshMargins(string $type, string $segment, array $params = [])
     {
         $memberCode = config('nse.member_code');
+        $segLower = strtolower($segment);
+
+        // Service-level lock: prevents concurrent execution on the same segment/type
+        $lockKey = "margin_service_sync_{$memberCode}_{$segLower}_{$type}";
+        $lock = Cache::lock($lockKey, 30);
+
+        if (!$lock->get()) {
+            Log::info("Margin sync for {$type} ({$segment}) skipped: another process holds the lock.");
+            return;
+        }
         
         try {
             switch ($type) {
@@ -125,7 +177,7 @@ class MarginService
                     }
                     break;
                 case 'settlement':
-                    if (in_array($segment, ['fo', 'cd']) && !config('nse.mock_api')) {
+                    if (in_array($segment, ['fo', 'cd', 'co']) && !config('nse.mock_api')) {
                         \Illuminate\Support\Facades\Log::warning("NSE Derivatives API does not support settlement-margin for segment: {$segment}");
                         break;
                     }
@@ -146,10 +198,12 @@ class MarginService
         } catch (\Exception $e) {
             Log::error("Failed to refresh margins for $type - $segment: " . $e->getMessage());
             throw $e;
+        } finally {
+            $lock->release();
         }
     }
 
-    private function mapData(array $apiData, string $type, string $segment = 'CM'): array
+    public function mapData(array $apiData, string $type, string $segment = 'CM'): array
     {
         $mapped = [];
         $date = now()->toDateString();
@@ -170,6 +224,8 @@ class MarginService
                 
                 // CLI overrides
                 if ($type === 'cli') {
+                    if ($snakeKey === 'client_code') $snakeKey = 'cli_code';
+                    if ($snakeKey === 'tmcode') $snakeKey = 'tm_code';
                     if ($snakeKey === 'del_margin') $snakeKey = 'delivery_margin';
                     if ($snakeKey === 'mtm_p_l') $snakeKey = 'mtm_loss';
                     if ($snakeKey === 'total_margins') $snakeKey = 'total_margin';

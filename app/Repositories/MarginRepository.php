@@ -186,6 +186,7 @@ class MarginRepository implements MarginRepositoryInterface
 
     public function saveCmMargins(array $data)
     {
+        if (empty($data)) return;
         $memberCode = config('nse.member_code');
         \Illuminate\Support\Facades\DB::transaction(function () use ($data, $memberCode) {
             CmMargin::where('mem_code', $memberCode)->whereDate('margin_date', now()->toDateString())->delete();

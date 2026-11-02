@@ -28,7 +28,7 @@ class CoController extends Controller
             $error = 'Unable to load margin data. Please try again later.';
         }
 
-        return Inertia::render('Margins/SettlementMargin', [
+        return Inertia::render('Margins/CoMargins', [
             'tmMargins' => $dashboardData['tmMargins'] ?? [],
             'cmMargins' => $dashboardData['cmMargins'] ?? [],
             'cliMargins' => $dashboardData['cliMargins'] ?? [],

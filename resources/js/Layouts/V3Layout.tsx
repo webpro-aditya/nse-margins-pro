@@ -129,12 +129,6 @@ export default function V3Layout({ children }: PropsWithChildren) {
                                         Margins (CM)
                                     </Button>
                                 </Link>
-                                <Link href="/v3/margins/egr">
-                                    <Button variant={url.startsWith('/v3/margins/egr') ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-2 shrink-0"></span>
-                                        Margins (EGR)
-                                    </Button>
-                                </Link>
                                 <Link href="/v3/margins/fo">
                                     <Button variant={url.startsWith('/v3/margins/fo') ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
                                         <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mr-2 shrink-0"></span>

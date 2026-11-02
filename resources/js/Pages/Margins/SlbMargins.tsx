@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
-import { RefreshCcw, User } from 'lucide-react';
+import { RefreshCcw, User, Eye } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
+import SettlementDetailModal from '@/Components/SettlementDetailModal';
+import SecurityDetailModal from '@/Components/SecurityDetailModal';
+import { formatAsOnDateTime } from '@/lib/utils';
 import '@/echo';
 
 interface SlbMarginsProps {
@@ -36,6 +39,30 @@ export default function SlbMargins({
     const [secData, setSecData] = useState<any[]>(extractData(initialSec));
     const [setData, setSetData] = useState<any[]>(extractData(initialSet));
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [selectedSettlement, setSelectedSettlement] = useState<any | null>(null);
+    const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
+    const [selectedSecurity, setSelectedSecurity] = useState<any | null>(null);
+    const [isSecurityModalOpen, setIsSecurityModalOpen] = useState(false);
+
+    const handleOpenSettlementModal = (row: any) => {
+        setSelectedSettlement(row);
+        setIsSettlementModalOpen(true);
+    };
+
+    const handleCloseSettlementModal = () => {
+        setIsSettlementModalOpen(false);
+        setSelectedSettlement(null);
+    };
+
+    const handleOpenSecurityModal = (row: any) => {
+        setSelectedSecurity(row);
+        setIsSecurityModalOpen(true);
+    };
+
+    const handleCloseSecurityModal = () => {
+        setIsSecurityModalOpen(false);
+        setSelectedSecurity(null);
+    };
 
     // Sync state with props when pagination links are clicked and props change
     useEffect(() => {
@@ -77,8 +104,8 @@ export default function SlbMargins({
         if (window.Echo) {
             window.Echo.private('margins')
                 .listen('MarginDataUpdated', (e: any) => {
-                    const eventSegment = e.dashboardData?.segment || e.segment;
-                    if (eventSegment?.toLowerCase() !== 'slb') return;
+                    const eventSegment = (e.dashboardData?.segment || e.segment || '').toLowerCase();
+                    if (eventSegment && eventSegment !== (segment || 'slb').toLowerCase()) return;
 
                     router.reload({
                         only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
@@ -96,10 +123,63 @@ export default function SlbMargins({
 
         return () => {
             if (window.Echo) {
-                window.Echo.leaveChannel('margins');
+                window.Echo.leave('margins');
             }
         };
-    }, []);
+    }, [segment]);
+
+    // Background Auto-Refresh effect: polls every 30s during active browser session
+    useEffect(() => {
+        let isMounted = true;
+
+        const intervalId = setInterval(async () => {
+            if (document.visibilityState === 'visible' && !isRefreshing) {
+                try {
+                    let refreshType = 'tm';
+                    if (viewMode === 'total') {
+                        refreshType = 'tm';
+                    } else if (viewMode === 'settlement') {
+                        refreshType = 'settlement';
+                    } else if (viewMode === 'security') {
+                        refreshType = 'security';
+                    }
+
+                    await fetch('/api/margins/refresh', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+                        },
+                        body: JSON.stringify({
+                            type: refreshType,
+                            segment: 'slb'
+                        })
+                    });
+
+                    if (isMounted) {
+                        router.reload({
+                            only: ['tmMargins', 'securityMargins', 'settlementMargins', 'data'],
+                            preserveScroll: true,
+                            preserveState: true,
+                            onSuccess: (page: any) => {
+                                if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+                                if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+                                if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+                            }
+                        });
+                    }
+                } catch (err) {
+                    console.debug('Background margin poll check (SLB):', err);
+                }
+            }
+        }, 30000);
+
+        return () => {
+            isMounted = false;
+            clearInterval(intervalId);
+        };
+    }, [segment, viewMode, isRefreshing]);
 
     const handleRefresh = async () => {
         setIsRefreshing(true);
@@ -117,20 +197,19 @@ export default function SlbMargins({
                 })
             });
             
-            // Fallback reload after 3s
-            setTimeout(() => {
-                router.reload({
-                    only: ['tmMargins', 'securityMargins', 'settlementMargins', 'data'],
-                    preserveScroll: true,
-                    preserveState: true,
-                    onSuccess: (page: any) => {
-                        if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                        if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                        if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                        setIsRefreshing(false);
-                    }
-                });
-            }, 3000);
+            router.reload({
+                only: ['tmMargins', 'securityMargins', 'settlementMargins', 'data'],
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (page: any) => {
+                    if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+                    if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+                    if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+                },
+                onFinish: () => {
+                    setIsRefreshing(false);
+                }
+            });
             
         } catch (error) {
             console.error('Failed to refresh data:', error);
@@ -138,8 +217,14 @@ export default function SlbMargins({
         }
     };
 
-    const headerTmCode = tmData?.[0]?.tm_cp_code || '90377';
-    const headerTmName = tmData?.[0]?.tm_cp_name || 'Trading Member';
+    const headerTmCode = tmData?.[0]?.tm_cp_code || setData?.[0]?.tm_cp_code || secData?.[0]?.tm_cp_code || '90377';
+    const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const latestTimestamp = viewMode === 'settlement'
+        ? (setData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+        : (viewMode === 'security'
+            ? (secData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+            : tmData?.[0]?.updated_at);
+    const asOnDateTime = formatAsOnDateTime(latestTimestamp);
 
     const getExportData = () => {
         if (viewMode === 'total') {
@@ -218,11 +303,17 @@ export default function SlbMargins({
                             <User className="h-6 w-6" />
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold text-slate-800">
-                                {headerTmName} ({headerTmCode})
-                            </h1>
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-xl font-bold text-slate-800">
+                                    {headerTmName} ({headerTmCode})
+                                </h1>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                    Live Sync Active
+                                </span>
+                            </div>
                             <p className="text-sm text-slate-500 mt-1 font-medium">
-                                Segment: SLB &nbsp;|&nbsp; As-on Date/Time: {new Date().toLocaleString()}
+                                Segment: SLB &nbsp;|&nbsp; As-on Date/Time: {asOnDateTime}
                             </p>
                         </div>
                     </div>
@@ -355,10 +446,15 @@ export default function SlbMargins({
                     {/* 3. Settlement-Level Information (when viewMode is 'settlement') */}
                     {viewMode === 'settlement' && (
                         <div className="pt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                            <h3 className="font-bold text-slate-800 text-sm uppercase mb-3 flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                                SLB SETTLEMENT-LEVEL INFORMATION
-                            </h3>
+                            <div className="flex justify-between items-center mb-3">
+                                <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                                    SLB SETTLEMENT-LEVEL INFORMATION
+                                </h3>
+                                <span className="text-[11px] text-slate-500 font-medium">
+                                    💡 Click any row or "View" to view underlying scrip breakdown
+                                </span>
+                            </div>
                             <div className="overflow-x-auto border border-slate-300 rounded shadow-sm">
                                 <table className="w-full text-xs text-left border-collapse">
                                     <thead className="bg-[#800000] text-white">
@@ -370,11 +466,17 @@ export default function SlbMargins({
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">SELL MARGIN</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">LEND FEE</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">TOTAL SETTLEMENT-LEVEL MARGIN</th>
+                                            <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {setData && setData.length > 0 ? setData.map((row, i) => (
-                                            <tr key={i} className="hover:bg-amber-50/30 border-b border-slate-200">
+                                            <tr
+                                                key={i}
+                                                onClick={() => handleOpenSettlementModal(row)}
+                                                className="hover:bg-amber-100/50 cursor-pointer border-b border-slate-200 transition-colors group"
+                                                title="Click to view underlying securities details"
+                                            >
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center font-medium">{row.tm_cp_code}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center font-bold text-slate-800">{row.cli_code || '-'}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-center font-bold text-slate-700">{row.settlement_typ_no}</td>
@@ -382,10 +484,18 @@ export default function SlbMargins({
                                                 <td className="border border-slate-300 px-4 py-2.5 text-right">₹{Number(row.sell_margin)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-right">₹{Number(row.lend_fee)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-4 py-2.5 text-right font-bold text-indigo-700">₹{Number(row.total_margins)?.toLocaleString()}</td>
+                                                <td className="border border-slate-300 px-3 py-2 text-center" onClick={(e) => { e.stopPropagation(); handleOpenSettlementModal(row); }}>
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-600 hover:text-white border border-indigo-200 rounded transition-colors"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" /> View
+                                                    </button>
+                                                </td>
                                             </tr>
                                         )) : (
                                             <tr>
-                                                <td colSpan={7} className="text-center p-8 text-slate-500 font-medium">No SLB settlement level margin data available</td>
+                                                <td colSpan={8} className="text-center p-8 text-slate-500 font-medium">No SLB settlement level margin data available</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -398,10 +508,15 @@ export default function SlbMargins({
                     {/* 4. Security-Level Margin Details (when viewMode is 'security') */}
                     {viewMode === 'security' && (
                         <div className="pt-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                            <h3 className="font-bold text-slate-800 text-sm uppercase mb-3 flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                SLB SECURITY-LEVEL MARGIN DETAILS
-                            </h3>
+                            <div className="flex justify-between items-center mb-3">
+                                <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                    SLB SECURITY-LEVEL MARGIN DETAILS
+                                </h3>
+                                <span className="text-[11px] text-slate-500 font-medium">
+                                    💡 Click any row or "View" to inspect full buy/sell, execution prices & margin details
+                                </span>
+                            </div>
                             <div className="overflow-x-auto border border-slate-300 rounded shadow-sm">
                                 <table className="w-full text-xs text-left border-collapse">
                                     <thead className="bg-[#800000] text-white">
@@ -417,11 +532,17 @@ export default function SlbMargins({
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">OBLIGATION</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">LEND FEE</th>
                                             <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] leading-tight">TOTAL MARGIN</th>
+                                            <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] leading-tight">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {secData && secData.length > 0 ? secData.map((row, i) => (
-                                            <tr key={i} className="hover:bg-emerald-50/30 border-b border-slate-200">
+                                            <tr
+                                                key={i}
+                                                onClick={() => handleOpenSecurityModal(row)}
+                                                className="hover:bg-emerald-100/50 cursor-pointer border-b border-slate-200 transition-colors group"
+                                                title="Click to view complete security & trade details"
+                                            >
                                                 <td className="border border-slate-300 px-3 py-2 text-center font-medium">{row.tm_cp_code}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-center font-bold text-slate-800">{row.cli_code || '-'}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-center">{row.settlement_typ_no}</td>
@@ -433,10 +554,18 @@ export default function SlbMargins({
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.obligation)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.lend_fee)?.toLocaleString()}</td>
                                                 <td className="border border-slate-300 px-3 py-2 text-right font-bold text-indigo-700">₹{Number(row.total_margin)?.toLocaleString()}</td>
+                                                <td className="border border-slate-300 px-2 py-1.5 text-center" onClick={(e) => { e.stopPropagation(); handleOpenSecurityModal(row); }}>
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-200 rounded transition-colors"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" /> View
+                                                    </button>
+                                                </td>
                                             </tr>
                                         )) : (
                                             <tr>
-                                                <td colSpan={11} className="text-center p-8 text-slate-500 font-medium">No SLB security margin data available</td>
+                                                <td colSpan={12} className="text-center p-8 text-slate-500 font-medium">No SLB security margin data available</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -448,6 +577,22 @@ export default function SlbMargins({
 
                 </div>
             </div>
+
+            {/* Modal for Settlement Details */}
+            <SettlementDetailModal
+                isOpen={isSettlementModalOpen}
+                onClose={handleCloseSettlementModal}
+                settlement={selectedSettlement}
+                segment="slb"
+            />
+
+            {/* Modal for Security Details */}
+            <SecurityDetailModal
+                isOpen={isSecurityModalOpen}
+                onClose={handleCloseSecurityModal}
+                security={selectedSecurity}
+                segment="slb"
+            />
         </DashboardLayout>
     );
 }

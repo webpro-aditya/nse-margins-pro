@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
-import { RefreshCcw, User } from 'lucide-react';
+import { RefreshCcw, User, Eye } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
+import SettlementDetailModal from '@/Components/SettlementDetailModal';
+import { formatAsOnDateTime } from '@/lib/utils';
 
 interface SettlementMarginProps {
     data?: any;
@@ -21,6 +23,18 @@ export default function SettlementMargin({
     const [data, setData] = useState<any[]>(extractData(initialData));
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [selectedSettlement, setSelectedSettlement] = useState<any | null>(null);
+    const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
+
+    const handleOpenSettlementModal = (row: any) => {
+        setSelectedSettlement(row);
+        setIsSettlementModalOpen(true);
+    };
+
+    const handleCloseSettlementModal = () => {
+        setIsSettlementModalOpen(false);
+        setSelectedSettlement(null);
+    };
 
     useEffect(() => {
         setData(extractData(initialData));
@@ -118,6 +132,7 @@ export default function SettlementMargin({
 
     const headerTmCode = data?.[0]?.tm_cp_code || 'N/A';
     const headerTmName = 'Trading Member';
+    const asOnDateTime = formatAsOnDateTime(data?.[0]?.updated_at);
 
     return (
         <DashboardLayout header={`RISK MANAGEMENT - ${segment.toUpperCase()}`}>
@@ -147,7 +162,7 @@ export default function SettlementMargin({
                                 {headerTmName} ({headerTmCode})
                             </h1>
                             <p className="text-sm text-slate-500 mt-1 font-medium">
-                                Segment: {segment.toUpperCase()} &nbsp;|&nbsp; As-on Date/Time: {new Date().toLocaleString()}
+                                Segment: {segment.toUpperCase()} &nbsp;|&nbsp; As-on Date/Time: {asOnDateTime}
                             </p>
                         </div>
                     </div>
@@ -194,22 +209,36 @@ export default function SettlementMargin({
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">ICMTM</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">MTM LOSS</th>
                                         <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">TOTAL MARGINS</th>
+                                        <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">ACTION</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {data && data.length > 0 ? data.map((row, i) => (
-                                        <tr key={i} className="hover:bg-slate-50 border-b border-slate-200 transition-colors">
+                                        <tr
+                                            key={i}
+                                            onClick={() => handleOpenSettlementModal(row)}
+                                            className="hover:bg-amber-100/50 cursor-pointer border-b border-slate-200 transition-colors group"
+                                            title="Click to view underlying securities details"
+                                        >
                                             <td className="border border-slate-300 px-3 py-2 text-center font-bold text-slate-800">{row.tm_cp_code}</td>
-                                            <td className="border border-slate-300 px-3 py-2 text-center">{row.cli_code}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-center font-bold">{row.cli_code}</td>
                                             <td className="border border-slate-300 px-3 py-2 text-center">{row.settlement_typ_no}</td>
                                             <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.upfront_margin)?.toLocaleString() ?? 0}</td>
                                             <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.icmtm)?.toLocaleString() ?? 0}</td>
                                             <td className="border border-slate-300 px-3 py-2 text-right text-red-600">₹{Number(row.mtm_loss)?.toLocaleString() ?? 0}</td>
                                             <td className="border border-slate-300 px-3 py-2 text-right font-bold text-indigo-700">₹{Number(row.total_margins)?.toLocaleString() ?? 0}</td>
+                                            <td className="border border-slate-300 px-2 py-1.5 text-center" onClick={(e) => { e.stopPropagation(); handleOpenSettlementModal(row); }}>
+                                                <button
+                                                    type="button"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-600 hover:text-white border border-indigo-200 rounded transition-colors"
+                                                >
+                                                    <Eye className="w-3.5 h-3.5" /> View
+                                                </button>
+                                            </td>
                                         </tr>
                                     )) : (
                                         <tr>
-                                            <td colSpan={7} className="text-center p-8 text-slate-500 font-medium">
+                                            <td colSpan={8} className="text-center p-8 text-slate-500 font-medium">
                                                 No data available or will be populated after daily processing.
                                             </td>
                                         </tr>
@@ -221,6 +250,14 @@ export default function SettlementMargin({
                     </div>
                 </div>
             </div>
+
+            {/* Modal for Settlement Details */}
+            <SettlementDetailModal
+                isOpen={isSettlementModalOpen}
+                onClose={handleCloseSettlementModal}
+                settlement={selectedSettlement}
+                segment={segment}
+            />
         </DashboardLayout>
     );
 }

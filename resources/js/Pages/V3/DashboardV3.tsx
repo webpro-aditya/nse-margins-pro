@@ -66,7 +66,7 @@ export default function DashboardV3({
         }
 
         return () => {
-            if (window.Echo) window.Echo.leaveChannel('mwpl');
+            if (window.Echo) window.Echo.leave('mwpl');
         };
     }, []);
 
@@ -75,8 +75,8 @@ export default function DashboardV3({
         if (window.Echo) {
             window.Echo.private('margins')
                 .listen('MarginDataUpdated', (e: any) => {
-                    const eventSegment = e.dashboardData?.segment || e.segment;
-                    if (eventSegment?.toLowerCase() !== activeTab.toLowerCase()) return;
+                    const eventSegment = (e.dashboardData?.segment || e.segment || '').toLowerCase();
+                    if (eventSegment && eventSegment !== activeTab.toLowerCase()) return;
 
                     router.reload({
                         only: ['securityMargins', 'cmMargins', 'tmMargins'],
@@ -93,7 +93,7 @@ export default function DashboardV3({
         }
 
         return () => {
-            if (window.Echo) window.Echo.leaveChannel('margins');
+            if (window.Echo) window.Echo.leave('margins');
         };
     }, [activeTab]);
 
@@ -119,21 +119,19 @@ export default function DashboardV3({
                 body: JSON.stringify({ type: 'security', segment: activeTab.toLowerCase() })
             });
 
-            // Silent Inertia reload fallback after 2.5s
-            setTimeout(() => {
-                router.reload({
-                    only: ['securityMargins', 'cmMargins', 'tmMargins'],
-                    preserveState: true,
-                    preserveScroll: true,
-                    onSuccess: (page: any) => {
-                        if (page.props.securityMargins) setSecurityMargins(extractData(page.props.securityMargins));
-                        if (page.props.cmMargins) setCmMargins(extractData(page.props.cmMargins));
-                        if (page.props.tmMargins) setTmMargins(extractData(page.props.tmMargins));
-                        setIsRefreshing(false);
-                    },
-                    onError: () => setIsRefreshing(false)
-                });
-            }, 2500);
+            router.reload({
+                only: ['securityMargins', 'cmMargins', 'tmMargins'],
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: (page: any) => {
+                    if (page.props.securityMargins) setSecurityMargins(extractData(page.props.securityMargins));
+                    if (page.props.cmMargins) setCmMargins(extractData(page.props.cmMargins));
+                    if (page.props.tmMargins) setTmMargins(extractData(page.props.tmMargins));
+                },
+                onFinish: () => {
+                    setIsRefreshing(false);
+                }
+            });
         } catch {
             setIsRefreshing(false);
         }
@@ -289,15 +287,15 @@ export default function DashboardV3({
                                             </thead>
                                             <tbody className="divide-y divide-border/20">
                                                 {securityMargins.map((row: any, i: number) => (
-                                                    <tr key={i} className="hover:bg-muted/30 transition-colors">
+                                                    <tr key={i} className="hover:bg-slate-50/80 dark:hover:bg-muted/30 transition-colors">
                                                         <td className="px-3 py-2 font-medium">{row.tm_cp_code}</td>
                                                         <td className="px-3 py-2 text-muted-foreground">{row.settlement_typ_no}</td>
                                                         <td className="px-3 py-2">{row.cli_code}</td>
                                                         <td className="px-3 py-2 font-semibold text-primary">{row.symb_ser || row.sec_symbol}</td>
-                                                        <td className="px-3 py-2 text-right font-mono font-bold text-primary">₹{Number(row.total_margin)?.toLocaleString()}</td>
-                                                        <td className="px-3 py-2 text-right font-mono">{Number(row.buy_qty || 0)?.toLocaleString()}</td>
-                                                        <td className="px-3 py-2 text-right font-mono">{Number(row.sell_qty || 0)?.toLocaleString()}</td>
-                                                        <td className="px-3 py-2 text-right font-mono font-semibold">{Number(row.net_qty || 0)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums font-bold text-indigo-700 dark:text-indigo-400">₹{Number(row.total_margin)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums">{Number(row.buy_qty || 0)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums">{Number(row.sell_qty || 0)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums font-semibold">{Number(row.net_qty || 0)?.toLocaleString()}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -314,7 +312,7 @@ export default function DashboardV3({
                                 tmMargins && tmMargins.length > 0 ? (
                                     <div className="overflow-x-auto flex-1">
                                         <table className="w-full text-xs text-left">
-                                            <thead className="bg-muted/40 text-muted-foreground uppercase text-[10.5px] border-b border-border/50">
+                                            <thead className="bg-slate-100/90 dark:bg-muted/80 text-slate-700 dark:text-slate-200 uppercase text-[10.5px] font-bold border-b border-border/50">
                                                 <tr>
                                                     <th className="px-3 py-2.5 font-semibold">TM Code</th>
                                                     <th className="px-3 py-2.5 font-semibold text-right">Cash</th>
@@ -326,14 +324,14 @@ export default function DashboardV3({
                                             </thead>
                                             <tbody className="divide-y divide-border/20">
                                                 {tmMargins.map((row: any, i: number) => (
-                                                    <tr key={i} className="hover:bg-muted/30 transition-colors">
+                                                    <tr key={i} className="hover:bg-slate-50/80 dark:hover:bg-muted/30 transition-colors">
                                                         <td className="px-3 py-2 font-semibold">{row.tm_cp_code}</td>
-                                                        <td className="px-3 py-2 text-right font-mono">₹{Number(row.cash_collateral)?.toLocaleString()}</td>
-                                                        <td className="px-3 py-2 text-right font-mono">₹{Number(row.non_cash_collateral)?.toLocaleString()}</td>
-                                                        <td className="px-3 py-2 text-right font-mono font-medium">₹{Number(row.effective_deposit)?.toLocaleString()}</td>
-                                                        <td className="px-3 py-2 text-right font-mono font-bold text-primary">₹{Number(row.total_margin)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums font-medium">₹{Number(row.cash_collateral)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums font-medium">₹{Number(row.non_cash_collateral)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums font-semibold">₹{Number(row.effective_deposit)?.toLocaleString()}</td>
+                                                        <td className="px-3 py-2 text-right tabular-nums font-bold text-indigo-700 dark:text-indigo-400">₹{Number(row.total_margin)?.toLocaleString()}</td>
                                                         <td className="px-3 py-2 text-right">
-                                                            <Badge variant={Number(row.utilization) > 80 ? 'destructive' : 'secondary'} className="font-mono text-xs">
+                                                            <Badge variant={Number(row.utilization) > 80 ? 'destructive' : 'secondary'} className="tabular-nums text-xs">
                                                                 {row.utilization}%
                                                             </Badge>
                                                         </td>

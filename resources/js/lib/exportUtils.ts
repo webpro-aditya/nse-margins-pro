@@ -2,6 +2,8 @@
  * Export and Clipboard Utilities for NSE Margins Tables
  */
 
+import { formatAsOnDateTime } from '@/lib/utils';
+
 export interface ExportData {
     headers: string[];
     rows: (string | number)[][];
@@ -54,7 +56,7 @@ export function downloadCsv({ filename, headers, rows }: ExportOptions): void {
  */
 export function downloadTxt({ filename, headers, rows, title, segment, memberCode }: ExportOptions): void {
     const lines: string[] = [];
-    const timestamp = new Date().toLocaleString();
+    const timestamp = formatAsOnDateTime(new Date());
     const border = '='.repeat(100);
     const subBorder = '-'.repeat(100);
 

@@ -171,24 +171,45 @@ class MarginController extends Controller
     {
         $request->validate([
             'type' => 'required|string|in:cm,tm,cli,security,settlement,total',
-            'segment' => 'required|string|in:cm,slb,fo,cd,co',
+            'segment' => 'required|string|in:cm,egr,slb,fo,cd,co',
             'params' => 'nullable|array'
         ]);
         
         $type = $request->input('type');
-        $segment = $request->input('segment');
+        $segment = strtolower($request->input('segment'));
         $params = $request->input('params', []);
 
-        if ($type === 'total') {
-            if (strtolower($segment) !== 'slb') {
-                FetchMarginsJob::dispatch('cm', $segment, $params);
-            }
-            FetchMarginsJob::dispatch('tm', $segment, $params);
-        } else {
-            FetchMarginsJob::dispatch($type, $segment, $params);
+        // Debounce lock: prevent concurrent / duplicate refresh requests across all users
+        $lockKey = "margins:refresh:{$segment}:{$type}";
+        $lockDuration = 15; // 15 seconds cooldown/lock window
+
+        $lock = Cache::lock($lockKey, $lockDuration);
+
+        if (!$lock->get()) {
+            return response()->json([
+                'status' => 'in_progress',
+                'message' => 'A refresh is already in progress for ' . strtoupper($segment) . ' (' . ucfirst($type) . '). Live data will update automatically.',
+            ], 200);
         }
 
-        return response()->json(['message' => 'Refresh job dispatched']);
+        try {
+            if ($type === 'total') {
+                if (!in_array($segment, ['slb', 'egr'])) {
+                    FetchMarginsJob::dispatch('cm', $segment, $params);
+                }
+                FetchMarginsJob::dispatch('tm', $segment, $params);
+            } else {
+                FetchMarginsJob::dispatch($type, $segment, $params);
+            }
+
+            return response()->json([
+                'status' => 'dispatched',
+                'message' => 'Refresh job dispatched'
+            ]);
+        } catch (\Throwable $e) {
+            $lock->release();
+            throw $e;
+        }
     }
 
     /**
@@ -198,12 +219,36 @@ class MarginController extends Controller
     {
         $request->validate([
             'type' => 'required|string|in:cli-margins,security-margin,settlement-margin',
-            'segment' => 'required|string|in:cm,slb,fo,cd,co'
+            'segment' => 'required|string|in:cm,egr,slb,fo,cd,co'
         ]);
 
-        BulkGenerateJob::dispatch($request->input('type'), $request->input('segment'));
+        $type = $request->input('type');
+        $segment = strtolower($request->input('segment'));
 
-        return response()->json(['message' => 'Bulk generation started']);
+        // Debounce lock for bulk generation
+        $lockKey = "bulk:generate:{$segment}:{$type}";
+        $lockDuration = 30; // 30 seconds debounce
+
+        $lock = Cache::lock($lockKey, $lockDuration);
+
+        if (!$lock->get()) {
+            return response()->json([
+                'status' => 'in_progress',
+                'message' => 'Bulk export generation is already in progress for ' . strtoupper($segment) . '. Please wait a moment.'
+            ], 200);
+        }
+
+        try {
+            BulkGenerateJob::dispatch($type, $segment);
+
+            return response()->json([
+                'status' => 'started',
+                'message' => 'Bulk generation started'
+            ]);
+        } catch (\Throwable $e) {
+            $lock->release();
+            throw $e;
+        }
     }
 
     /**
@@ -224,5 +269,52 @@ class MarginController extends Controller
         }
 
         return Storage::download($path);
+    }
+
+    /**
+     * API Endpoint to fetch underlying security margins for a settlement row.
+     */
+    public function settlementSecurities(Request $request)
+    {
+        $request->validate([
+            'settlement_no' => 'required|string',
+            'cli_code' => 'nullable|string',
+            'segment' => 'nullable|string',
+            'tm_cp_code' => 'nullable|string',
+        ]);
+
+        $settlementNo = trim($request->input('settlement_no'));
+        $cliCode = trim($request->input('cli_code', ''));
+        $segment = strtoupper(trim($request->input('segment', 'CM')));
+        $tmCpCode = trim($request->input('tm_cp_code', ''));
+
+        $query = \App\Models\SecurityMargin::where('segment', $segment);
+
+        // Handle settlement number matching flexibly (e.g. M2026142 vs Z2026142)
+        $query->where(function ($q) use ($settlementNo) {
+            $q->where('settlement_typ_no', $settlementNo);
+            $numeric = preg_replace('/[^0-9]/', '', $settlementNo);
+            if (!empty($numeric)) {
+                $q->orWhere('settlement_typ_no', 'like', "%{$numeric}%");
+            }
+        });
+
+        if (!empty($cliCode) && $cliCode !== '-') {
+            $query->where('cli_code', $cliCode);
+        }
+
+        if (!empty($tmCpCode)) {
+            $query->where('tm_cp_code', $tmCpCode);
+        }
+
+        $securities = $query->orderBy('total_margin', 'desc')
+            ->orderBy('symb_ser', 'asc')
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'count' => $securities->count(),
+            'data' => $securities
+        ]);
     }
 }

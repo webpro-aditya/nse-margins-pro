@@ -127,17 +127,16 @@ export default function DashboardLayout({ children, header }: DashboardLayoutPro
                   isMarginsMenuOpen ? 'block' : 'hidden'
                 } bg-white border-b border-gray-300 px-2 py-2.5 shadow-inner`}
               >
-                {/* Row 1: CM, EGR, FO, CD */}
-                <div className="grid grid-cols-4 gap-1 mb-1.5">
+                {/* Row 1: CM, FO, CD */}
+                <div className="grid grid-cols-3 gap-1 mb-1.5">
                   <Link href="/margins/cm" className={`margin-badge ${url.includes('/margins/cm') ? 'bg-[#800000] text-white' : ''}`}>CM</Link>
-                  <Link href="/margins/egr" className={`margin-badge ${url.includes('/margins/egr') ? 'bg-[#800000] text-white' : ''}`}>EGR</Link>
                   <Link href="/margins/fo" className={`margin-badge ${url.includes('/margins/fo') ? 'bg-[#800000] text-white' : ''}`}>FO</Link>
                   <Link href="/margins/cd" className={`margin-badge ${url.includes('/margins/cd') ? 'bg-[#800000] text-white' : ''}`}>CD</Link>
                 </div>
                 {/* Row 2: CO, SLB */}
                 <div className="flex justify-center gap-1">
-                  <Link href="/margins/co" className={`margin-badge w-[46px] flex-none ${url.includes('/margins/co') ? 'bg-[#800000] text-white' : ''}`}>CO</Link>
-                  <Link href="/margins/slb" className={`margin-badge w-[46px] flex-none ${url.includes('/margins/slb') ? 'bg-[#800000] text-white' : ''}`}>SLB</Link>
+                  <Link href="/margins/co" className={`margin-badge w-[54px] flex-none ${url.includes('/margins/co') ? 'bg-[#800000] text-white' : ''}`}>CO</Link>
+                  <Link href="/margins/slb" className={`margin-badge w-[54px] flex-none ${url.includes('/margins/slb') ? 'bg-[#800000] text-white' : ''}`}>SLB</Link>
                 </div>
               </div>
 

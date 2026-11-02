@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Segments\CmController;
+use App\Http\Controllers\Segments\EgrController;
 use App\Http\Controllers\Segments\FoController;
 use App\Http\Controllers\Segments\CdController;
 use App\Http\Controllers\Segments\CoController;
@@ -76,7 +77,7 @@ Route::middleware('auth')->group(function () {
     // Margin Pages
     Route::prefix('margins')->name('margins.')->group(function () {
         Route::get('/cm', [CmController::class, 'index'])->name('cm');
-        Route::get('/egr', [CmController::class, 'index'])->name('egr');
+        Route::get('/egr', [EgrController::class, 'index'])->name('egr');
         Route::get('/fo', [FoController::class, 'index'])->name('fo');
         Route::get('/cd', [CdController::class, 'index'])->name('cd');
         Route::get('/co', [CoController::class, 'index'])->name('co');
@@ -89,5 +90,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/refresh', [MarginController::class, 'refresh'])->name('refresh');
         Route::post('/bulk-generate', [MarginController::class, 'triggerBulkGenerate'])->name('bulk-generate');
         Route::get('/bulk-download/{filename}', [MarginController::class, 'downloadBulkFile'])->name('bulk-download')->where('filename', '.*');
+        Route::get('/settlement-securities', [MarginController::class, 'settlementSecurities'])->name('settlement-securities');
     });
 });

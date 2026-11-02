@@ -2,7 +2,7 @@
 
 $env = env('NSE_ENV', 'uat'); // 'uat' or 'live'
 // Default NSE Domains based on env
-$domain = env('NSE_DOMAIN', $env === 'live' ? 'https://api.connect2nsccl.com' : 'https://uat.connect2nsccl.com');
+$domain = env('NSE_DOMAIN', $env === 'live' ? 'https://www.connect2nsccl.com' : 'https://uat.connect2nsccl.com');
 
 return [
     'env' => $env,
@@ -36,5 +36,12 @@ return [
         'margins' => 10,
         'generate_all' => 300,
         'inquiry' => 10,
+    ],
+    'auto_refresh' => [
+        'enabled' => env('MARGIN_AUTO_REFRESH_ENABLED', true),
+        'interval_seconds' => (int) env('MARGIN_AUTO_REFRESH_INTERVAL', 30),
+        'market_open' => env('MARGIN_MARKET_OPEN', '09:15'),
+        'market_close' => env('MARGIN_MARKET_CLOSE', '15:35'),
+        'segments' => ['cm', 'fo', 'cd', 'co', 'slb'],
     ],
 ];
