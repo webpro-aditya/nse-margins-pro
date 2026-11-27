@@ -31,6 +31,21 @@ if (config('nse.auto_refresh.enabled', true)) {
     }
 }
 
+// Scheduled NSE Extranet Sync
+if (config('extranet.cron_enabled', true)) {
+    Schedule::command('nse:extranet-sync --scope=member')
+        ->dailyAt('05:00')
+        ->timezone('Asia/Kolkata')
+        ->withoutOverlapping()
+        ->onOneServer();
+
+    Schedule::command('nse:extranet-sync --scope=common')
+        ->dailyAt('06:00')
+        ->timezone('Asia/Kolkata')
+        ->withoutOverlapping()
+        ->onOneServer();
+}
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

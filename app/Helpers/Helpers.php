@@ -172,3 +172,24 @@ if (!function_exists('decryptNseResponsePayload')) {
         return $decoded;
     }
 }
+
+if (! function_exists('encryptExtranetPassword')) {
+    /**
+     * Encrypt Extranet API password using AES-256-ECB and base64 encode.
+     */
+    function encryptExtranetPassword(string $plainText, string $base64Key): string
+    {
+        $key = base64_decode($base64Key, true);
+        if ($key === false || $key === '') {
+            throw new RuntimeException('Invalid NSE Extranet base64 AES secret key.');
+        }
+
+        $encrypted = openssl_encrypt($plainText, 'aes-256-ecb', $key, OPENSSL_RAW_DATA);
+        if ($encrypted === false) {
+            throw new RuntimeException('Extranet password encryption failed: '.openssl_error_string());
+        }
+
+        return base64_encode($encrypted);
+    }
+}
+

@@ -46,6 +46,7 @@ export default function V3Layout({ children }: PropsWithChildren) {
 
     // Accordion state
     const [marginsExpanded, setMarginsExpanded] = useState(true);
+    const [extranetExpanded, setExtranetExpanded] = useState(() => url.startsWith('/extranet'));
     const [collateralExpanded, setCollateralExpanded] = useState(true);
     const [tradingExpanded, setTradingExpanded] = useState(false);
     const [reportsExpanded, setReportsExpanded] = useState(false);
@@ -151,6 +152,49 @@ export default function V3Layout({ children }: PropsWithChildren) {
                                     <Button variant={url.startsWith('/v3/margins/slb') ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
                                         <span className="w-1.5 h-1.5 rounded-full bg-purple-500 mr-2 shrink-0"></span>
                                         Margins (SLB)
+                                    </Button>
+                                </Link>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Category 1B: Extranet Segments */}
+                    <div className="pt-1">
+                        <button
+                            type="button"
+                            onClick={() => setExtranetExpanded(!extranetExpanded)}
+                            className="flex items-center justify-between w-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                            <span className="flex items-center gap-1.5">
+                                <FolderDown className="w-3.5 h-3.5 text-primary" />
+                                Extranet
+                            </span>
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${extranetExpanded ? '' : '-rotate-90'}`} />
+                        </button>
+                        {extranetExpanded && (
+                            <div className="mt-1 space-y-0.5 pl-1.5">
+                                <Link href="/extranet/cm">
+                                    <Button variant={url.startsWith('/extranet/cm') || url === '/extranet' ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mr-2 shrink-0"></span>
+                                        Extranet (CM)
+                                    </Button>
+                                </Link>
+                                <Link href="/extranet/fo">
+                                    <Button variant={url.startsWith('/extranet/fo') ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mr-2 shrink-0"></span>
+                                        Extranet (FO)
+                                    </Button>
+                                </Link>
+                                <Link href="/extranet/cd">
+                                    <Button variant={url.startsWith('/extranet/cd') ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2 shrink-0"></span>
+                                        Extranet (CD)
+                                    </Button>
+                                </Link>
+                                <Link href="/extranet/co">
+                                    <Button variant={url.startsWith('/extranet/co') ? 'secondary' : 'ghost'} className="w-full justify-start text-xs h-8">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-orange-500 mr-2 shrink-0"></span>
+                                        Extranet (CO)
                                     </Button>
                                 </Link>
                             </div>
@@ -274,9 +318,11 @@ export default function V3Layout({ children }: PropsWithChildren) {
                                     <Split className="w-3.5 h-3.5 mr-2 text-muted-foreground" />
                                     Cross Margin
                                 </Button>
-                                <Button variant="ghost" className="w-full justify-start text-xs h-8">
-                                    <FolderDown className="w-3.5 h-3.5 mr-2 text-muted-foreground" />
-                                    Extranet
+                                <Button variant="ghost" className="w-full justify-start text-xs h-8" asChild>
+                                    <Link href="/extranet/logs">
+                                        <FolderDown className="w-3.5 h-3.5 mr-2 text-muted-foreground" />
+                                        Extranet Logs
+                                    </Link>
                                 </Button>
                                 <Button variant="ghost" className="w-full justify-start text-xs h-8">
                                     <Activity className="w-3.5 h-3.5 mr-2 text-muted-foreground" />

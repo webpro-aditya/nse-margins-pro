@@ -5,6 +5,7 @@ import { Button } from '@/Components/ui/button';
 import { RefreshCcw, User } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
 import { formatAsOnDateTime } from '@/lib/utils';
+import { useMarginRefresh } from '@/Hooks/useMarginRefresh';
 import '@/echo';
 
 interface FoMarginsProps {
@@ -33,7 +34,6 @@ export default function FoMargins({
     
     const [tmData, setTmData] = useState<any[]>(extractData(initialTm).length > 0 ? extractData(initialTm) : extractData(initialData));
     const [cliData, setCliData] = useState<any[]>(extractData(initialCli));
-    const [isRefreshing, setIsRefreshing] = useState(false);
 
     // Sync state with props when pagination links are clicked and props change
     useEffect(() => {
@@ -67,6 +67,20 @@ export default function FoMargins({
         );
     };
 
+    const { isRefreshing, setIsRefreshing, handleRefresh } = useMarginRefresh({
+        segment: segment || 'fo',
+        refreshType: viewMode === 'cli_margins' ? 'cli' : 'tm',
+        tabKey: viewMode,
+        reloadOnly: ['tmMargins', 'cliMargins', 'data'],
+        onReloadSuccess: (page: any) => {
+            if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+            if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
+        },
+        onError: (error) => {
+            console.error('Failed to refresh data:', error);
+        },
+    });
+
     useEffect(() => {
         if (window.Echo) {
             window.Echo.private('margins')
@@ -93,84 +107,6 @@ export default function FoMargins({
             }
         };
     }, [segment]);
-
-    // Background Auto-Refresh effect: polls every 30s during active browser session
-    useEffect(() => {
-        let isMounted = true;
-
-        const intervalId = setInterval(async () => {
-            if (document.visibilityState === 'visible' && !isRefreshing) {
-                try {
-                    await fetch('/api/margins/refresh', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                        },
-                        body: JSON.stringify({
-                            type: viewMode === 'cli_margins' ? 'cli' : 'tm',
-                            segment: segment || 'fo'
-                        })
-                    });
-
-                    if (isMounted) {
-                        router.reload({
-                            only: ['tmMargins', 'cliMargins', 'data'],
-                            preserveScroll: true,
-                            preserveState: true,
-                            onSuccess: (page: any) => {
-                                if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                                if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
-                            }
-                        });
-                    }
-                } catch (err) {
-                    console.debug('Background margin poll check (FO):', err);
-                }
-            }
-        }, 30000);
-
-        return () => {
-            isMounted = false;
-            clearInterval(intervalId);
-        };
-    }, [segment, viewMode, isRefreshing]);
-
-    const handleRefresh = async () => {
-        setIsRefreshing(true);
-        try {
-            await fetch('/api/margins/refresh', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                },
-                body: JSON.stringify({
-                    type: viewMode === 'cli_margins' ? 'cli' : 'tm',
-                    segment: segment
-                })
-            });
-
-            // Reload partial props immediately once refresh API completes
-            router.reload({
-                only: ['tmMargins', 'cliMargins', 'data'],
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: (page: any) => {
-                    if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                    if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
-                },
-                onFinish: () => {
-                    setIsRefreshing(false);
-                }
-            });
-        } catch (error) {
-            console.error('Failed to refresh data:', error);
-            setIsRefreshing(false);
-        }
-    };
 
     const headerTmCode = tmData?.[0]?.tm_cp_code || '90377';
     const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';

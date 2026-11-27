@@ -7,6 +7,7 @@ import ExportButtons from '@/Components/ExportButtons';
 import SettlementDetailModal from '@/Components/SettlementDetailModal';
 import SecurityDetailModal from '@/Components/SecurityDetailModal';
 import { formatAsOnDateTime } from '@/lib/utils';
+import { useMarginRefresh } from '@/Hooks/useMarginRefresh';
 import '@/echo';
 
 interface SlbMarginsProps {
@@ -38,7 +39,6 @@ export default function SlbMargins({
     const [tmData, setTmData] = useState<any[]>(extractData(initialTm).length > 0 ? extractData(initialTm) : extractData(initialData));
     const [secData, setSecData] = useState<any[]>(extractData(initialSec));
     const [setData, setSetData] = useState<any[]>(extractData(initialSet));
-    const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedSettlement, setSelectedSettlement] = useState<any | null>(null);
     const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
     const [selectedSecurity, setSelectedSecurity] = useState<any | null>(null);
@@ -100,6 +100,21 @@ export default function SlbMargins({
         );
     };
 
+    const { isRefreshing, setIsRefreshing, handleRefresh } = useMarginRefresh({
+        segment: 'slb',
+        refreshType: viewMode === 'total' ? 'tm' : viewMode,
+        tabKey: viewMode,
+        reloadOnly: ['tmMargins', 'securityMargins', 'settlementMargins', 'data'],
+        onReloadSuccess: (page: any) => {
+            if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+            if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+            if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+        },
+        onError: (error) => {
+            console.error('Failed to refresh data:', error);
+        },
+    });
+
     useEffect(() => {
         if (window.Echo) {
             window.Echo.private('margins')
@@ -127,95 +142,6 @@ export default function SlbMargins({
             }
         };
     }, [segment]);
-
-    // Background Auto-Refresh effect: polls every 30s during active browser session
-    useEffect(() => {
-        let isMounted = true;
-
-        const intervalId = setInterval(async () => {
-            if (document.visibilityState === 'visible' && !isRefreshing) {
-                try {
-                    let refreshType = 'tm';
-                    if (viewMode === 'total') {
-                        refreshType = 'tm';
-                    } else if (viewMode === 'settlement') {
-                        refreshType = 'settlement';
-                    } else if (viewMode === 'security') {
-                        refreshType = 'security';
-                    }
-
-                    await fetch('/api/margins/refresh', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                        },
-                        body: JSON.stringify({
-                            type: refreshType,
-                            segment: 'slb'
-                        })
-                    });
-
-                    if (isMounted) {
-                        router.reload({
-                            only: ['tmMargins', 'securityMargins', 'settlementMargins', 'data'],
-                            preserveScroll: true,
-                            preserveState: true,
-                            onSuccess: (page: any) => {
-                                if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                                if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                                if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                            }
-                        });
-                    }
-                } catch (err) {
-                    console.debug('Background margin poll check (SLB):', err);
-                }
-            }
-        }, 30000);
-
-        return () => {
-            isMounted = false;
-            clearInterval(intervalId);
-        };
-    }, [segment, viewMode, isRefreshing]);
-
-    const handleRefresh = async () => {
-        setIsRefreshing(true);
-        try {
-            await fetch('/api/margins/refresh', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                },
-                body: JSON.stringify({
-                    type: viewMode === 'total' ? 'tm' : viewMode,
-                    segment: 'slb'
-                })
-            });
-            
-            router.reload({
-                only: ['tmMargins', 'securityMargins', 'settlementMargins', 'data'],
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: (page: any) => {
-                    if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                    if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                    if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                },
-                onFinish: () => {
-                    setIsRefreshing(false);
-                }
-            });
-            
-        } catch (error) {
-            console.error('Failed to refresh data:', error);
-            setIsRefreshing(false);
-        }
-    };
 
     const headerTmCode = tmData?.[0]?.tm_cp_code || setData?.[0]?.tm_cp_code || secData?.[0]?.tm_cp_code || '90377';
     const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';

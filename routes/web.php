@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\MarginController;
 use App\Http\Controllers\Auth\ResetPasswordController;
+use App\Http\Controllers\ExtranetController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Segments\SettlementController;
 use App\Http\Controllers\Segments\SlbController;
@@ -91,5 +92,25 @@ Route::middleware('auth')->group(function () {
         Route::post('/bulk-generate', [MarginController::class, 'triggerBulkGenerate'])->name('bulk-generate');
         Route::get('/bulk-download/{filename}', [MarginController::class, 'downloadBulkFile'])->name('bulk-download')->where('filename', '.*');
         Route::get('/settlement-securities', [MarginController::class, 'settlementSecurities'])->name('settlement-securities');
+    });
+
+    // Extranet Sync Pages & File Downloads
+    Route::prefix('extranet')->name('extranet.')->middleware(['auth', 'verified'])->group(function () {
+        Route::get('/', [ExtranetController::class, 'index'])->name('index');
+        Route::get('/cm', [ExtranetController::class, 'cm'])->name('cm');
+        Route::get('/fo', [ExtranetController::class, 'fo'])->name('fo');
+        Route::get('/cd', [ExtranetController::class, 'cd'])->name('cd');
+        Route::get('/co', [ExtranetController::class, 'co'])->name('co');
+        Route::get('/archives', [ExtranetController::class, 'archives'])->name('archives');
+        Route::get('/logs', [ExtranetController::class, 'logs'])->name('logs');
+        Route::get('/download/serve/{content}', [ExtranetController::class, 'serveFile'])->name('download.serve');
+        Route::get('/download/bulk/{filename}', [ExtranetController::class, 'serveBulkZip'])->name('download.bulk');
+    });
+
+    // Extranet Async Sync & Download Prep APIs
+    Route::prefix('api/extranet')->name('api.extranet.')->middleware(['auth', 'verified'])->group(function () {
+        Route::post('/sync', [ExtranetController::class, 'sync'])->name('sync');
+        Route::post('/download/prepare/{content}', [ExtranetController::class, 'prepareDownload'])->name('download.prepare');
+        Route::post('/download/bulk-prepare', [ExtranetController::class, 'prepareBulkDownload'])->name('download.bulk-prepare');
     });
 });

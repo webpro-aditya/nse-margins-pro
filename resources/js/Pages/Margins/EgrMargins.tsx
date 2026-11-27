@@ -7,6 +7,7 @@ import ExportButtons from '@/Components/ExportButtons';
 import SettlementDetailModal from '@/Components/SettlementDetailModal';
 import SecurityDetailModal from '@/Components/SecurityDetailModal';
 import { formatAsOnDateTime } from '@/lib/utils';
+import { useMarginRefresh } from '@/Hooks/useMarginRefresh';
 import '@/echo';
 
 interface EgrMarginsProps {
@@ -38,7 +39,6 @@ export default function EgrMargins({
     const [tmData, setTmData] = useState<any[]>(extractData(initialTm).length > 0 ? extractData(initialTm) : extractData(initialData));
     const [secData, setSecData] = useState<any[]>(extractData(initialSec));
     const [setData, setSetData] = useState<any[]>(extractData(initialSet));
-    const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedSettlement, setSelectedSettlement] = useState<any | null>(null);
     const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
     const [selectedSecurity, setSelectedSecurity] = useState<any | null>(null);
@@ -104,6 +104,21 @@ export default function EgrMargins({
         );
     };
 
+    const { isRefreshing, setIsRefreshing, handleRefresh } = useMarginRefresh({
+        segment: 'egr',
+        refreshType: viewMode === 'total' ? 'total' : viewMode,
+        tabKey: viewMode,
+        reloadOnly: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
+        onReloadSuccess: (page: any) => {
+            if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
+            if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+            if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+        },
+        onError: (err) => {
+            console.error('Failed to refresh EGR data:', err);
+        },
+    });
+
     useEffect(() => {
         if (window.Echo) {
             window.Echo.private('margins')
@@ -130,44 +145,16 @@ export default function EgrMargins({
         };
     }, []);
 
-    const handleRefresh = async () => {
-        setIsRefreshing(true);
-        try {
-            await fetch('/api/margins/refresh', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                },
-                body: JSON.stringify({
-                    type: viewMode === 'total' ? 'total' : viewMode,
-                    segment: 'egr'
-                })
-            });
-
-            setTimeout(() => {
-                router.reload({
-                    only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
-                    preserveScroll: true,
-                    preserveState: true,
-                    onSuccess: (page: any) => {
-                        if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
-                        if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                        if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                        setIsRefreshing(false);
-                    }
-                });
-            }, 2000);
-        } catch (err) {
-            console.error('Failed to refresh EGR data:', err);
-            setIsRefreshing(false);
-        }
-    };
-
     const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || '90377';
     const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
-    const asOnDateTime = formatAsOnDateTime(tmData?.[0]?.updated_at);
+    const latestTimestamp = (
+        viewMode === 'security'
+            ? (secData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+            : viewMode === 'settlement'
+                ? (setData?.[0]?.updated_at || tmData?.[0]?.updated_at)
+                : tmData?.[0]?.updated_at
+    );
+    const asOnDateTime = formatAsOnDateTime(latestTimestamp);
 
     const getExportData = () => {
         if (viewMode === 'total') {

@@ -9,6 +9,7 @@ import ExportButtons from '@/Components/ExportButtons';
 import SettlementDetailModal from '@/Components/SettlementDetailModal';
 import SecurityDetailModal from '@/Components/SecurityDetailModal';
 import { formatAsOnDateTime } from '@/lib/utils';
+import { useMarginRefresh } from '@/Hooks/useMarginRefresh';
 import '@/echo';
 
 interface ListingV3Props {
@@ -38,7 +39,6 @@ export default function ListingV3({
     const [cmView, setCmView] = useState<'total' | 'settlement' | 'security'>('total');
     const [foView, setFoView] = useState<'summary' | 'prop_breakup' | 'cli_margins'>('summary');
     const [coView, setCoView] = useState<'summary' | 'prop_breakup' | 'cli_margins'>('summary');
-    const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedSettlement, setSelectedSettlement] = useState<any | null>(null);
     const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false);
     const [selectedSecurity, setSelectedSecurity] = useState<any | null>(null);
@@ -94,6 +94,41 @@ export default function ListingV3({
         setSetData(extractData(initialSet));
     }, [initialSet]);
 
+    const getActiveRefreshConfig = () => {
+        if (seg === 'cm') {
+            return { refreshType: cmView === 'total' ? 'total' : cmView, activeTabKey: cmView };
+        }
+        if (seg === 'slb') {
+            return { refreshType: cmView === 'total' ? 'tm' : cmView, activeTabKey: cmView };
+        }
+        if (seg === 'fo') {
+            return { refreshType: foView === 'cli_margins' ? 'cli' : 'tm', activeTabKey: foView };
+        }
+        if (seg === 'co') {
+            return { refreshType: coView === 'cli_margins' ? 'cli' : 'tm', activeTabKey: coView };
+        }
+        return { refreshType: 'tm', activeTabKey: seg };
+    };
+
+    const { refreshType, activeTabKey } = getActiveRefreshConfig();
+
+    const { isRefreshing, setIsRefreshing, handleRefresh } = useMarginRefresh({
+        segment: seg,
+        refreshType,
+        tabKey: `${seg}:${activeTabKey}`,
+        reloadOnly: ['tmMargins', 'cmMargins', 'cliMargins', 'securityMargins', 'settlementMargins', 'data'],
+        onReloadSuccess: (page: any) => {
+            if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins).length > 0 ? extractData(page.props.tmMargins) : extractData(page.props.data));
+            if (page.props.cmMargins) setCmData(extractData(page.props.cmMargins));
+            if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
+            if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
+            if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
+        },
+        onError: (err) => {
+            console.error('Failed to trigger refresh:', err);
+        },
+    });
+
     // WebSocket Real-time listener matching default views
     useEffect(() => {
         if (window.Echo) {
@@ -132,117 +167,6 @@ export default function ListingV3({
             }
         };
     }, [seg]);
-
-    // Background Auto-Refresh effect: polls every 30s during active browser session
-    useEffect(() => {
-        let isMounted = true;
-
-        const intervalId = setInterval(async () => {
-            if (document.visibilityState === 'visible' && !isRefreshing) {
-                try {
-                    let refreshType = 'tm';
-                    if (seg === 'cm') {
-                        refreshType = cmView === 'total' ? 'total' : cmView;
-                    } else if (seg === 'slb') {
-                        refreshType = cmView === 'total' ? 'tm' : cmView;
-                    } else if (seg === 'fo') {
-                        refreshType = foView === 'cli_margins' ? 'cli' : 'tm';
-                    } else if (seg === 'co') {
-                        refreshType = coView === 'cli_margins' ? 'cli' : 'tm';
-                    } else if (seg === 'cd') {
-                        refreshType = 'tm';
-                    }
-
-                    await fetch('/api/margins/refresh', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                        },
-                        body: JSON.stringify({
-                            type: refreshType,
-                            segment: seg
-                        })
-                    });
-
-                    if (isMounted) {
-                        router.reload({
-                            only: ['tmMargins', 'cmMargins', 'cliMargins', 'securityMargins', 'settlementMargins', 'data'],
-                            preserveScroll: true,
-                            preserveState: true,
-                            onSuccess: (page: any) => {
-                                if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins).length > 0 ? extractData(page.props.tmMargins) : extractData(page.props.data));
-                                if (page.props.cmMargins) setCmData(extractData(page.props.cmMargins));
-                                if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
-                                if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                                if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                            }
-                        });
-                    }
-                } catch (err) {
-                    console.debug('Background margin poll check (V3):', err);
-                }
-            }
-        }, 30000);
-
-        return () => {
-            isMounted = false;
-            clearInterval(intervalId);
-        };
-    }, [seg, cmView, foView, coView, isRefreshing]);
-
-    // Data fetching via async fetch API - avoids Inertia JSON response error
-    const handleRefresh = async () => {
-        setIsRefreshing(true);
-        try {
-            let refreshType = 'tm';
-            if (seg === 'cm') {
-                refreshType = cmView === 'total' ? 'total' : cmView;
-            } else if (seg === 'slb') {
-                refreshType = cmView === 'total' ? 'tm' : cmView;
-            } else if (seg === 'fo') {
-                refreshType = foView === 'cli_margins' ? 'cli' : 'tm';
-            } else if (seg === 'co') {
-                refreshType = coView === 'cli_margins' ? 'cli' : 'tm';
-            } else if (seg === 'cd') {
-                refreshType = 'tm';
-            }
-
-            await fetch('/api/margins/refresh', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-                },
-                body: JSON.stringify({
-                    type: refreshType,
-                    segment: seg
-                })
-            });
-
-            // Reload partial props immediately once refresh API completes
-            router.reload({
-                only: ['tmMargins', 'cmMargins', 'cliMargins', 'securityMargins', 'settlementMargins', 'data'],
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: (page: any) => {
-                    if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins).length > 0 ? extractData(page.props.tmMargins) : extractData(page.props.data));
-                    if (page.props.cmMargins) setCmData(extractData(page.props.cmMargins));
-                    if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
-                    if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
-                    if (page.props.settlementMargins) setSetData(extractData(page.props.settlementMargins));
-                },
-                onFinish: () => {
-                    setIsRefreshing(false);
-                }
-            });
-        } catch (err) {
-            console.error('Failed to trigger refresh:', err);
-            setIsRefreshing(false);
-        }
-    };
 
     // Bulk download trigger via async fetch
     const handleBulkDownload = async () => {

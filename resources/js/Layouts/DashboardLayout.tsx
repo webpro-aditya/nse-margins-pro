@@ -26,6 +26,7 @@ export default function DashboardLayout({ children, header }: DashboardLayoutPro
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const { url } = usePage();
+  const [isExtranetMenuOpen, setIsExtranetMenuOpen] = useState(() => url.startsWith('/extranet'));
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -140,12 +141,43 @@ export default function DashboardLayout({ children, header }: DashboardLayoutPro
                 </div>
               </div>
 
+              {/* Row 2: CLIENT MARGINS/SA REPORTING & EXTRANET */}
+              <div className="grid grid-cols-2">
+                <div className="menu-item leading-tight border-r border-gray-300">CLIENT MARGINS/SA REPORTING</div>
+                <button
+                  type="button"
+                  onClick={() => setIsExtranetMenuOpen(!isExtranetMenuOpen)}
+                  className="menu-item flex items-center justify-center gap-1 w-full outline-none"
+                >
+                  <span>EXTRANET</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-gray-600 transition-transform duration-200 ${
+                      isExtranetMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Full-Width Submenu Drawer for EXTRANET */}
+              <div
+                className={`${
+                  isExtranetMenuOpen ? 'block' : 'hidden'
+                } bg-white border-b border-gray-300 px-2 py-2.5 shadow-inner`}
+              >
+                {/* Row 1: CM, FO, CD */}
+                <div className="grid grid-cols-3 gap-1 mb-1.5">
+                  <Link href="/extranet/cm" title="Cash Market (CM)" className={`margin-badge ${url.startsWith('/extranet/cm') || url === '/extranet' ? '!bg-[#800000] !text-white' : ''}`}>CM</Link>
+                  <Link href="/extranet/fo" title="Futures & Options (FO)" className={`margin-badge ${url.startsWith('/extranet/fo') ? '!bg-[#800000] !text-white' : ''}`}>FO</Link>
+                  <Link href="/extranet/cd" title="Currency Derivatives (CD)" className={`margin-badge ${url.startsWith('/extranet/cd') ? '!bg-[#800000] !text-white' : ''}`}>CD</Link>
+                </div>
+                {/* Row 2: CO */}
+                <div className="flex justify-center gap-1">
+                  <Link href="/extranet/co" title="Commodity Derivatives (CO)" className={`margin-badge w-[54px] flex-none ${url.startsWith('/extranet/co') ? '!bg-[#800000] !text-white' : ''}`}>CO</Link>
+                </div>
+              </div>
+
               {/* 2-Column Sidebar Grid Items */}
               <div className="grid grid-cols-2">
-                {/* Row 2 */}
-                <div className="menu-item leading-tight border-r border-gray-300">CLIENT MARGINS/SA REPORTING</div>
-                <div className="menu-item">EXTRANET</div>
-
                 {/* Row 3 */}
                 <div className="menu-item border-r border-gray-300">CROSS MARGIN</div>
                 <div className="menu-item">MFSS</div>

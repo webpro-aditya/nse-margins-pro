@@ -274,10 +274,26 @@ export default function V2Layout({ children }: PropsWithChildren) {
                                                         <Split className="w-3 h-3 text-muted-foreground" />
                                                         Cross Margin
                                                     </span>
-                                                    <span className="py-1 px-1.5 rounded hover:bg-accent cursor-pointer transition-colors flex items-center gap-1.5">
-                                                        <FolderDown className="w-3 h-3 text-muted-foreground" />
-                                                        Extranet
-                                                    </span>
+                                                    <div className="py-1 px-1.5 space-y-1">
+                                                        <div className="flex items-center gap-1.5 font-semibold text-foreground/90">
+                                                            <FolderDown className="w-3 h-3 text-primary" />
+                                                            Extranet
+                                                        </div>
+                                                        <div className="grid grid-cols-2 gap-1 pl-4">
+                                                            <Link href="/extranet/cm" onClick={() => setServicesMenuOpen(false)} className="py-0.5 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>CM
+                                                            </Link>
+                                                            <Link href="/extranet/fo" onClick={() => setServicesMenuOpen(false)} className="py-0.5 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>FO
+                                                            </Link>
+                                                            <Link href="/extranet/cd" onClick={() => setServicesMenuOpen(false)} className="py-0.5 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>CD
+                                                            </Link>
+                                                            <Link href="/extranet/co" onClick={() => setServicesMenuOpen(false)} className="py-0.5 px-1.5 rounded hover:bg-accent transition-colors flex items-center gap-1">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-orange-500"></span>CO
+                                                            </Link>
+                                                        </div>
+                                                    </div>
                                                     <span className="py-1 px-1.5 rounded hover:bg-accent cursor-pointer transition-colors flex items-center gap-1.5">
                                                         <Activity className="w-3 h-3 text-muted-foreground" />
                                                         IMS
