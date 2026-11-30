@@ -1,4 +1,3 @@
-import React from 'react';
 import NotFound from '@/Pages/Errors/NotFound';
 
 interface ErrorProps {

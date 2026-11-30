@@ -114,4 +114,6 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'check_pwned_passwords' => (bool) env('AUTH_CHECK_PWNED_PASSWORDS', false),
+
 ];

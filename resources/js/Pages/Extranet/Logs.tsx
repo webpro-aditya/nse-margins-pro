@@ -1,8 +1,7 @@
-import { Head, Link, router } from '@inertiajs/react';
-import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Button } from '@/Components/ui/button';
+import { router, usePage } from '@inertiajs/react';
+import ExtranetPageShell from '@/Components/Extranet/ExtranetPageShell';
+import { formatAsOnDateTime } from '@/lib/utils';
 import { PageProps } from '@/types';
-import { ArrowLeft, History } from 'lucide-react';
 
 interface ApiLogRow {
     id: number;
@@ -37,6 +36,7 @@ interface LogsProps extends Record<string, unknown> {
     };
     syncJobs: SyncJobSummary[];
     memberCode?: string;
+    memberName?: string;
     filters: {
         scope: string;
         segment: string;
@@ -47,63 +47,60 @@ interface LogsProps extends Record<string, unknown> {
 export default function ExtranetLogs({
     logs,
     syncJobs,
-    memberCode = '',
+    memberCode = '-',
+    memberName = 'Trading Member',
     filters,
     segments,
 }: PageProps<LogsProps>) {
-    const backSegment = (filters.segment || 'CM').toLowerCase();
+    const { appDebug } = usePage<PageProps>().props;
+    const isDebug = Boolean(appDebug);
+    const activeScope: 'member' | 'common' = filters.scope === 'common' ? 'common' : 'member';
+    const activeSegment = (filters.segment || 'CM').toUpperCase();
+
+    const getExportData = () => {
+        const headers = ['SCOPE / SEGMENT', 'ENDPOINT', 'STATUS', 'DURATION', 'DETAILS', 'TIME'];
+        const rows = logs.data.map((row) => [
+            row.segment,
+            row.endpoint,
+            row.response_status ?? 'ERR',
+            row.duration_ms !== null ? `${row.duration_ms} ms` : '—',
+            row.error_message ? (isDebug ? row.error_message : 'Request failed') : 'OK',
+            formatAsOnDateTime(row.created_at),
+        ]);
+        return { headers, rows };
+    };
 
     return (
-        <DashboardLayout header="EXTRANET SYNC & API LOGS">
-            <Head title="NSE Extranet Sync Logs" />
-
-            <div className="p-6 max-w-[1500px] mx-auto space-y-6">
-                {/* 1. Header Card */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded border border-slate-200 shadow-sm gap-4">
-                    <div className="flex items-center gap-4">
-                        <div className="h-12 w-12 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 shrink-0">
-                            <History className="h-6 w-6" />
-                        </div>
-                        <div>
-                            <h1 className="text-xl font-bold text-slate-800">
-                                EXTRANET SYNC JOBS &amp; API LOGS
-                                {memberCode ? ` (${memberCode})` : ''}
-                            </h1>
-                            <p className="text-sm text-slate-500 mt-1 font-medium">
-                                Folder sync status across scopes &amp; NseApiLog audit history
-                            </p>
-                        </div>
+        <ExtranetPageShell
+            segment={activeSegment}
+            scope={activeScope}
+            activeView="logs"
+            memberCode={memberCode}
+            memberName={memberName}
+            asOnDateTime={formatAsOnDateTime(logs.data[0]?.created_at || null)}
+            exportTitle={`${activeSegment} EXTRANET SYNC LOGS`}
+            getExportData={getExportData}
+        >
+            <div className="space-y-6">
+                {/* Segment Job Summary */}
+                <div>
+                    <div className="flex justify-between items-center mb-3">
+                        <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                            SEGMENT SYNC JOB SUMMARY
+                        </h3>
                     </div>
-
-                    <Link href={`/extranet/${backSegment}`}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-1.5 text-xs h-8 bg-slate-50 hover:bg-slate-800 hover:text-white transition-colors"
-                        >
-                            <ArrowLeft className="w-3.5 h-3.5" />
-                            Back to Extranet
-                        </Button>
-                    </Link>
-                </div>
-
-                {/* 2. Sync Job Cards */}
-                <div className="bg-white border border-slate-200 shadow-sm p-5 rounded space-y-4">
-                    <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                        SEGMENT SYNC JOB STATUS
-                    </h3>
 
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         {syncJobs.length === 0 ? (
-                            <p className="col-span-full text-xs text-slate-500">
-                                No Extranet sync jobs executed yet.
-                            </p>
+                            <div className="col-span-full border border-slate-300 rounded p-6 text-center text-xs text-slate-500 font-medium">
+                                No Extranet sync jobs executed yet
+                            </div>
                         ) : (
                             syncJobs.map((job) => (
                                 <div
                                     key={job.id}
-                                    className="border border-slate-200 rounded p-3 bg-slate-50 text-xs"
+                                    className="border border-slate-300 rounded p-3 bg-slate-50 text-xs"
                                 >
                                     <div className="flex items-center justify-between font-bold text-slate-800">
                                         <span>
@@ -131,12 +128,12 @@ export default function ExtranetLogs({
                     </div>
                 </div>
 
-                {/* 3. Filter + Maroon Table */}
-                <div className="bg-white border border-slate-200 shadow-sm p-5 rounded space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* API Audit Logs Table (Maroon Header Style) */}
+                <div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                         <h3 className="font-bold text-slate-800 text-sm uppercase flex items-center gap-2">
                             <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                            NSE API AUDIT LOGS
+                            EXTRANET API AUDIT LOGS
                         </h3>
 
                         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -148,11 +145,11 @@ export default function ExtranetLogs({
                                         segment: filters.segment,
                                     })
                                 }
-                                className="border border-slate-300 rounded px-3 py-1.5 bg-white font-semibold text-slate-700 text-xs"
+                                className="border border-slate-300 rounded px-3 py-1.5 bg-white font-bold text-slate-700 text-xs"
                             >
-                                <option value="">All Scopes</option>
-                                <option value="member">Member</option>
-                                <option value="common">Common</option>
+                                <option value="">ALL SCOPES</option>
+                                <option value="member">MEMBER</option>
+                                <option value="common">COMMON</option>
                             </select>
 
                             <select
@@ -163,9 +160,9 @@ export default function ExtranetLogs({
                                         segment: e.target.value,
                                     })
                                 }
-                                className="border border-slate-300 rounded px-3 py-1.5 bg-white font-semibold text-slate-700 text-xs"
+                                className="border border-slate-300 rounded px-3 py-1.5 bg-white font-bold text-slate-700 text-xs"
                             >
-                                <option value="">All Segments</option>
+                                <option value="">ALL SEGMENTS</option>
                                 {segments.map((seg) => (
                                     <option key={seg} value={seg}>
                                         {seg}
@@ -179,23 +176,23 @@ export default function ExtranetLogs({
                         <table className="w-full text-xs text-left border-collapse">
                             <thead className="bg-[#800000] text-white">
                                 <tr>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-left font-semibold text-[11px] uppercase">
-                                        Scope / Segment
+                                    <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">
+                                        SCOPE / SEGMENT
                                     </th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-left font-semibold text-[11px] uppercase">
-                                        Endpoint
+                                    <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">
+                                        ENDPOINT
                                     </th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold text-[11px] uppercase">
-                                        Status
+                                    <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">
+                                        STATUS
                                     </th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-right font-semibold text-[11px] uppercase">
-                                        Duration
+                                    <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">
+                                        DURATION
                                     </th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-left font-semibold text-[11px] uppercase">
-                                        Details
+                                    <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold">
+                                        DETAILS
                                     </th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-left font-semibold text-[11px] uppercase">
-                                        Time (IST)
+                                    <th className="border border-slate-400 px-2 py-2 text-center text-[10px] leading-tight font-semibold bg-[#600000]">
+                                        TIME
                                     </th>
                                 </tr>
                             </thead>
@@ -204,18 +201,18 @@ export default function ExtranetLogs({
                                     <tr>
                                         <td
                                             colSpan={6}
-                                            className="text-center p-8 text-slate-500 font-medium bg-slate-50/50"
+                                            className="text-center p-8 text-slate-500 font-medium"
                                         >
-                                            No Extranet API log entries recorded yet.
+                                            No Extranet API log data available
                                         </td>
                                     </tr>
                                 ) : (
                                     logs.data.map((row) => (
                                         <tr
                                             key={row.id}
-                                            className="hover:bg-slate-50 border-b border-slate-200 transition-colors"
+                                            className="hover:bg-slate-50 border-b border-slate-200"
                                         >
-                                            <td className="border border-slate-300 px-3 py-2 font-semibold text-slate-800">
+                                            <td className="border border-slate-300 px-3 py-2 text-center font-semibold text-slate-800">
                                                 {row.segment}
                                             </td>
                                             <td className="border border-slate-300 px-3 py-2 font-mono text-[11px] text-slate-700">
@@ -236,12 +233,14 @@ export default function ExtranetLogs({
                                                 {row.duration_ms !== null ? `${row.duration_ms} ms` : '—'}
                                             </td>
                                             <td className="border border-slate-300 px-3 py-2 text-slate-600 max-w-sm truncate">
-                                                {row.error_message || 'OK'}
+                                                {row.error_message
+                                                    ? isDebug
+                                                        ? row.error_message
+                                                        : 'Request failed'
+                                                    : 'OK'}
                                             </td>
-                                            <td className="border border-slate-300 px-3 py-2 text-slate-600 tabular-nums">
-                                                {new Date(row.created_at).toLocaleString('en-IN', {
-                                                    timeZone: 'Asia/Kolkata',
-                                                })}
+                                            <td className="border border-slate-300 px-3 py-2 text-center text-slate-600 tabular-nums">
+                                                {formatAsOnDateTime(row.created_at)}
                                             </td>
                                         </tr>
                                     ))
@@ -251,7 +250,11 @@ export default function ExtranetLogs({
                     </div>
 
                     {logs.links.length > 3 && (
-                        <div className="flex flex-wrap items-center justify-end gap-1 pt-2">
+                        <div className="flex flex-wrap items-center justify-end gap-1 mt-3 pb-2">
+                            <div className="text-xs text-slate-500 mr-4">
+                                Showing {logs.from ?? 0} to {logs.to ?? logs.data.length} of{' '}
+                                {logs.total ?? logs.data.length} results
+                            </div>
                             {logs.links.map((link, index) => {
                                 const label = link.label
                                     .replace('&laquo;', '«')
@@ -281,6 +284,6 @@ export default function ExtranetLogs({
                     )}
                 </div>
             </div>
-        </DashboardLayout>
+        </ExtranetPageShell>
     );
 }

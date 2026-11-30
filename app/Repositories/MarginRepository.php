@@ -157,6 +157,11 @@ class MarginRepository implements MarginRepositoryInterface
                     "sec_margins_{$memberCode}_*",
                     "set_margins_{$memberCode}_*",
                 ];
+                $defaultStore = config('cache.default');
+                if (config("cache.stores.{$defaultStore}.driver") !== 'redis') {
+                    return;
+                }
+
                 try {
                     $redis = \Illuminate\Support\Facades\Redis::connection('cache');
                     foreach ($patterns as $pattern) {

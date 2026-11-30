@@ -28,11 +28,17 @@ class ChangePasswordController extends Controller
      */
     public function store(ChangePasswordRequest $request): RedirectResponse
     {
-        $this->passwordService->changePassword(
+        $changed = $this->passwordService->changePassword(
             $request->user(),
             $request->validated('current_password'),
             $request->validated('password'),
         );
+
+        if (! $changed) {
+            return back()->withErrors([
+                'current_password' => 'The current password is incorrect.',
+            ]);
+        }
 
         return back()->with('success', 'Password updated successfully.');
     }

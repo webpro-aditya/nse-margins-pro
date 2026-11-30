@@ -319,9 +319,9 @@ export default function V3Layout({ children }: PropsWithChildren) {
                                     Cross Margin
                                 </Button>
                                 <Button variant="ghost" className="w-full justify-start text-xs h-8" asChild>
-                                    <Link href="/extranet/logs">
+                                    <Link href="/extranet/cm">
                                         <FolderDown className="w-3.5 h-3.5 mr-2 text-muted-foreground" />
-                                        Extranet Logs
+                                        Extranet
                                     </Link>
                                 </Button>
                                 <Button variant="ghost" className="w-full justify-start text-xs h-8">

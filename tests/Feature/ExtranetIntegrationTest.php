@@ -9,10 +9,12 @@ use App\Models\User;
 use App\Services\Extranet\ExtranetApiService;
 use App\Services\Extranet\ExtranetSyncService;
 use App\Services\Extranet\ExtranetTokenService;
+use App\Services\MarginService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -282,5 +284,121 @@ class ExtranetIntegrationTest extends TestCase
         $this->actingAs($user)->get('/extranet/co')->assertStatus(200);
         $this->actingAs($user)->get('/extranet/archives')->assertStatus(200);
         $this->actingAs($user)->get('/extranet/logs')->assertStatus(200);
+    }
+
+    public function test_error_details_are_hidden_when_app_debug_is_false_and_shown_when_true(): void
+    {
+        $user = User::factory()->create([
+            'email_verified_at' => now(),
+        ]);
+
+        ExtranetSyncJob::create([
+            'scope' => 'member',
+            'segment' => 'CM',
+            'status' => 'failed',
+            'error_message' => 'Sensitive NSE Code 701 detail',
+        ]);
+
+        NseApiLog::create([
+            'segment' => 'extranet:member:CM',
+            'endpoint' => 'member/content/2.0',
+            'response_status' => 500,
+            'error_message' => 'Internal cURL error 28 trace',
+            'duration_ms' => 120,
+        ]);
+
+        // 1. APP_DEBUG = false: never leak details
+        config(['app.debug' => false]);
+
+        $this->assertSame(
+            'Operation failed.',
+            formatAppErrorMessage('Operation failed.', new \RuntimeException('Sensitive secret failure'))
+        );
+
+        $invalidResp = $this->actingAs($user)
+            ->postJson('/api/extranet/sync', [
+                'scope' => 'member',
+                'segment' => 'BAD_SEG',
+            ]);
+        $invalidResp->assertStatus(422)
+            ->assertJsonPath('status', 'error');
+        $this->assertStringNotContainsString('BAD_SEG', (string) $invalidResp->json('message'));
+
+        $this->actingAs($user)
+            ->get('/extranet/cm')
+            ->assertStatus(200)
+            ->assertInertia(function (AssertableInertia $page): void {
+                $props = $page->toArray()['props'];
+                $this->assertFalse($props['appDebug']);
+                $this->assertStringNotContainsString('701', (string) ($props['syncMeta']['errorMessage'] ?? ''));
+            });
+
+        $this->actingAs($user)
+            ->get('/extranet/logs')
+            ->assertStatus(200)
+            ->assertInertia(function (AssertableInertia $page): void {
+                $props = $page->toArray()['props'];
+                $this->assertStringNotContainsString('cURL error 28', (string) ($props['logs']['data'][0]['error_message'] ?? ''));
+                $this->assertStringNotContainsString('701', (string) ($props['syncJobs'][0]['error_message'] ?? ''));
+            });
+
+        // 2. APP_DEBUG = true: include detailed error context
+        config(['app.debug' => true]);
+
+        $this->assertStringContainsString(
+            'Sensitive secret failure',
+            formatAppErrorMessage('Operation failed.', new \RuntimeException('Sensitive secret failure'))
+        );
+
+        $invalidDebugResp = $this->actingAs($user)
+            ->postJson('/api/extranet/sync', [
+                'scope' => 'member',
+                'segment' => 'BAD_SEG',
+            ]);
+        $invalidDebugResp->assertStatus(422);
+        $this->assertStringContainsString('BAD_SEG', (string) $invalidDebugResp->json('message'));
+
+        $this->actingAs($user)
+            ->get('/extranet/cm')
+            ->assertStatus(200)
+            ->assertInertia(function (AssertableInertia $page): void {
+                $props = $page->toArray()['props'];
+                $this->assertTrue($props['appDebug']);
+                $this->assertStringContainsString('701', (string) ($props['syncMeta']['errorMessage'] ?? ''));
+            });
+
+        $this->actingAs($user)
+            ->get('/extranet/logs')
+            ->assertStatus(200)
+            ->assertInertia(function (AssertableInertia $page): void {
+                $props = $page->toArray()['props'];
+                $this->assertStringContainsString('cURL error 28', (string) ($props['logs']['data'][0]['error_message'] ?? ''));
+                $this->assertStringContainsString('701', (string) ($props['syncJobs'][0]['error_message'] ?? ''));
+            });
+
+        // 3. Verify MarginController error gating on APP_DEBUG false vs true
+        $mockMargin = $this->mock(MarginService::class);
+        $mockMargin->shouldReceive('getDashboardData')
+            ->twice()
+            ->andThrow(new \RuntimeException('Sensitive DB connection error xyz'));
+
+        config(['app.debug' => false]);
+        $this->actingAs($user)
+            ->get('/dashboard')
+            ->assertStatus(200)
+            ->assertInertia(function (AssertableInertia $page): void {
+                $error = (string) ($page->toArray()['props']['error'] ?? '');
+                $this->assertSame('Unable to load dashboard data. Please try again later.', $error);
+                $this->assertStringNotContainsString('Sensitive DB connection error xyz', $error);
+            });
+
+        config(['app.debug' => true]);
+        $this->actingAs($user)
+            ->get('/dashboard')
+            ->assertStatus(200)
+            ->assertInertia(function (AssertableInertia $page): void {
+                $error = (string) ($page->toArray()['props']['error'] ?? '');
+                $this->assertStringContainsString('Sensitive DB connection error xyz', $error);
+            });
     }
 }

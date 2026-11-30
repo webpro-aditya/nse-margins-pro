@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ExtranetContent;
 use App\Models\ExtranetSyncJob;
 use App\Models\NseApiLog;
+use App\Models\TmMargin;
 use App\Services\Extranet\ExtranetApiService;
 use App\Services\Extranet\ExtranetFileService;
 use App\Services\Extranet\ExtranetSyncService;
@@ -80,6 +81,7 @@ class ExtranetController extends Controller
             'segment' => $segment,
             'folder' => $folder,
             'memberCode' => $this->resolveMemberCode(),
+            'memberName' => $this->resolveMemberName(),
             'segments' => config('extranet.segments', ['CM', 'CO', 'CD', 'FO']),
             'contents' => $contents,
             'filters' => [
@@ -104,7 +106,25 @@ class ExtranetController extends Controller
 
     private function resolveMemberCode(): string
     {
-        return (string) (config('extranet.member_code') ?: config('nse.member_code', ''));
+        return (string) (config('extranet.member_code') ?: config('nse.member_code') ?: '');
+    }
+
+    private function resolveMemberName(): string
+    {
+        $memberCode = $this->resolveMemberCode();
+
+        try {
+            $name = TmMargin::where('tm_cp_code', $memberCode)->value('tm_cp_name')
+                ?? TmMargin::value('tm_cp_name');
+
+            if (is_string($name) && trim($name) !== '') {
+                return trim($name);
+            }
+        } catch (\Throwable) {
+            // Fall back safely if margin snapshot is not populated yet.
+        }
+
+        return $memberCode !== '' ? "Trading Member ({$memberCode})" : config('app.name', 'NSE Member');
     }
 
     /**
@@ -122,6 +142,7 @@ class ExtranetController extends Controller
             'scope' => $scope,
             'segment' => $segment,
             'memberCode' => $this->resolveMemberCode(),
+            'memberName' => $this->resolveMemberName(),
             'segments' => config('extranet.segments', ['CM', 'CO', 'CD', 'FO']),
             'treeByDate' => $treeByDate,
             'syncMeta' => $this->formatSyncMeta($syncJob),
@@ -148,12 +169,28 @@ class ExtranetController extends Controller
         }
 
         $logs = $query->paginate(25)->withQueryString();
-        $syncJobs = ExtranetSyncJob::orderBy('scope')->orderBy('segment')->get();
+        $logs->through(function (NseApiLog $log): NseApiLog {
+            if ($log->error_message !== null) {
+                $log->error_message = formatAppErrorMessage('Request failed', $log->error_message);
+            }
+
+            return $log;
+        });
+
+        $syncJobs = ExtranetSyncJob::orderBy('scope')->orderBy('segment')->get()
+            ->map(function (ExtranetSyncJob $job): ExtranetSyncJob {
+                if ($job->error_message !== null) {
+                    $job->error_message = formatAppErrorMessage('Extranet sync failed', $job->error_message);
+                }
+
+                return $job;
+            });
 
         return Inertia::render('Extranet/Logs', [
             'logs' => $logs,
             'syncJobs' => $syncJobs,
             'memberCode' => $this->resolveMemberCode(),
+            'memberName' => $this->resolveMemberName(),
             'filters' => [
                 'scope' => $scope ?? '',
                 'segment' => $segment ?? '',
@@ -188,14 +225,14 @@ class ExtranetController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'status' => 'error',
-                'message' => $e->getMessage(),
+                'message' => formatAppErrorMessage('Invalid Extranet request parameters.', $e),
             ], 422);
         } catch (\Throwable $e) {
             Log::error('Extranet sync failed: '.$e->getMessage());
 
             return response()->json([
                 'status' => 'error',
-                'message' => $e->getMessage(),
+                'message' => formatAppErrorMessage('Extranet sync failed. Please try again later.', $e),
             ], 500);
         }
     }
@@ -230,14 +267,14 @@ class ExtranetController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => formatAppErrorMessage('Invalid Extranet download request.', $e),
             ], 422);
         } catch (\Throwable $e) {
             Log::error("Extranet prepareDownload failed for ID {$content->id}: ".$e->getMessage());
 
             return response()->json([
                 'success' => false,
-                'message' => 'File download failed: '.$e->getMessage(),
+                'message' => formatAppErrorMessage('File download failed. Please try again later.', $e),
             ], 500);
         }
     }
@@ -292,14 +329,14 @@ class ExtranetController extends Controller
         } catch (InvalidArgumentException $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => formatAppErrorMessage('Invalid bulk download request.', $e),
             ], 422);
         } catch (\Throwable $e) {
             Log::error('Extranet bulk download failed: '.$e->getMessage());
 
             return response()->json([
                 'success' => false,
-                'message' => 'Bulk download failed: '.$e->getMessage(),
+                'message' => formatAppErrorMessage('Bulk download failed. Please try again later.', $e),
             ], 500);
         }
     }
@@ -347,6 +384,7 @@ class ExtranetController extends Controller
             return [
                 'status' => 'idle',
                 'lastSynced' => null,
+                'lastSyncedAt' => null,
                 'isToday' => false,
                 'created' => 0,
                 'updated' => 0,
@@ -360,11 +398,14 @@ class ExtranetController extends Controller
         return [
             'status' => $syncJob->status,
             'lastSynced' => $syncedAt?->format('h:i a'),
+            'lastSyncedAt' => $syncedAt?->toIso8601String(),
             'isToday' => $syncedAt?->isToday() ?? false,
             'created' => $syncJob->created_count,
             'updated' => $syncJob->updated_count,
             'deleted' => $syncJob->deleted_count,
-            'errorMessage' => $syncJob->error_message,
+            'errorMessage' => $syncJob->error_message
+                ? formatAppErrorMessage('Extranet sync failed. Please try again later.', $syncJob->error_message)
+                : null,
         ];
     }
 }

@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Head, router } from '@inertiajs/react';
 import V3Layout from '@/Layouts/V3Layout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Activity, ShieldAlert, TrendingUp, AlertTriangle, Layers, RefreshCw } from 'lucide-react';
@@ -17,7 +17,6 @@ interface DashboardV3Props {
 }
 
 export default function DashboardV3({
-    cmMargins: initCmMargins = [],
     tmMargins: initTmMargins = [],
     securityMargins: initSecMargins = [],
     mwplData = [],
@@ -30,7 +29,6 @@ export default function DashboardV3({
     const [viewMode, setViewMode] = useState<'security' | 'tm'>('security');
     const [liveMwpl, setLiveMwpl] = useState<any[]>(mwplData || []);
     const [securityMargins, setSecurityMargins] = useState<any[]>(extractData(initSecMargins));
-    const [cmMargins, setCmMargins] = useState<any[]>(extractData(initCmMargins));
     const [tmMargins, setTmMargins] = useState<any[]>(extractData(initTmMargins));
     const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -45,10 +43,6 @@ export default function DashboardV3({
     useEffect(() => {
         setSecurityMargins(extractData(initSecMargins));
     }, [initSecMargins]);
-
-    useEffect(() => {
-        setCmMargins(extractData(initCmMargins));
-    }, [initCmMargins]);
 
     useEffect(() => {
         setTmMargins(extractData(initTmMargins));
@@ -80,11 +74,8 @@ export default function DashboardV3({
 
                     router.reload({
                         only: ['securityMargins', 'cmMargins', 'tmMargins'],
-                        preserveState: true,
-                        preserveScroll: true,
                         onSuccess: (page: any) => {
                             if (page.props.securityMargins) setSecurityMargins(extractData(page.props.securityMargins));
-                            if (page.props.cmMargins) setCmMargins(extractData(page.props.cmMargins));
                             if (page.props.tmMargins) setTmMargins(extractData(page.props.tmMargins));
                             setIsRefreshing(false);
                         }
@@ -121,11 +112,8 @@ export default function DashboardV3({
 
             router.reload({
                 only: ['securityMargins', 'cmMargins', 'tmMargins'],
-                preserveState: true,
-                preserveScroll: true,
                 onSuccess: (page: any) => {
                     if (page.props.securityMargins) setSecurityMargins(extractData(page.props.securityMargins));
-                    if (page.props.cmMargins) setCmMargins(extractData(page.props.cmMargins));
                     if (page.props.tmMargins) setTmMargins(extractData(page.props.tmMargins));
                 },
                 onFinish: () => {

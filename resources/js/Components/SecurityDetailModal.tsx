@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { X, TrendingUp, TrendingDown, Layers, Copy, Check, ShieldCheck } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
@@ -46,7 +46,6 @@ export default function SecurityDetailModal({
 }: SecurityDetailModalProps) {
     const [currentSecurity, setCurrentSecurity] = useState<SecurityRowData | null>(initialSecurity);
     const [relatedSecurities, setRelatedSecurities] = useState<SecurityRowData[]>([]);
-    const [loadingRelated, setLoadingRelated] = useState<boolean>(false);
     const [copied, setCopied] = useState<boolean>(false);
 
     // Sync initialSecurity to state
@@ -66,7 +65,6 @@ export default function SecurityDetailModal({
 
         const fetchRelated = async () => {
             if (!currentSecurity.settlement_typ_no || !currentSecurity.cli_code) return;
-            setLoadingRelated(true);
             try {
                 const params = new URLSearchParams({
                     settlement_no: currentSecurity.settlement_typ_no || '',
@@ -84,8 +82,6 @@ export default function SecurityDetailModal({
                 }
             } catch (err) {
                 console.error('Failed to fetch companion securities:', err);
-            } finally {
-                setLoadingRelated(false);
             }
         };
 

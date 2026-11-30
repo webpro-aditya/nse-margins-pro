@@ -29,6 +29,7 @@ export interface SharedProps {
         user: User | null;
     };
     flash: FlashMessages;
+    appDebug?: boolean;
 }
 
 /**

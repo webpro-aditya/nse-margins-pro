@@ -10,6 +10,7 @@ use App\Listeners\Auth\LogAuthenticationEvent;
 use App\Listeners\Auth\UpdateLastLogin;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -20,7 +21,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if (
+            class_exists(\Laravel\Telescope\TelescopeApplicationServiceProvider::class)
+            && config('telescope.enabled', false)
+        ) {
+            $this->app->register(TelescopeServiceProvider::class);
+        }
     }
 
     /**
@@ -29,6 +35,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Schema::defaultStringLength(191);
+
+        if ($this->app->isProduction() && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
+
         $this->configurePasswordDefaults();
         $this->registerAuthEvents();
     }
@@ -37,16 +48,24 @@ class AppServiceProvider extends ServiceProvider
      * Configure the default password validation rules.
      *
      * In production: min 8 chars, mixed case, numbers, symbols.
-     * In development: relaxed for convenience (min 6).
+     * In development: relaxed for convenience (min 8).
      */
     private function configurePasswordDefaults(): void
     {
         Password::defaults(function () {
             $rule = Password::min(8);
 
-            return $this->app->isProduction()
-                ? $rule->mixedCase()->numbers()->symbols()->uncompromised()
-                : $rule;
+            if (! $this->app->isProduction()) {
+                return $rule;
+            }
+
+            $rule = $rule->mixedCase()->numbers()->symbols();
+
+            if (config('auth.check_pwned_passwords', false)) {
+                $rule = $rule->uncompromised();
+            }
+
+            return $rule;
         });
     }
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import { formatClientError } from '@/lib/utils';
+import { PageProps } from '@/types';
 
 export interface ExtranetSyncResult {
     status: 'ok' | 'in_progress' | 'error';
@@ -24,6 +26,8 @@ export function useExtranetSync({
     folder,
     autoSync = true,
 }: UseExtranetSyncOptions) {
+    const { appDebug } = usePage<PageProps>().props;
+    const isDebug = Boolean(appDebug);
     const [isSyncing, setIsSyncing] = useState(false);
     const [syncResult, setSyncResult] = useState<ExtranetSyncResult | null>(null);
     const [syncError, setSyncError] = useState<string | null>(null);
@@ -71,7 +75,13 @@ export function useExtranetSync({
             }
 
             if (!response.ok || data.status === 'error') {
-                setSyncError(data.message || 'Extranet sync failed.');
+                setSyncError(
+                    formatClientError(
+                        'Extranet sync failed. Please try again later.',
+                        data.message,
+                        isDebug
+                    )
+                );
                 setSyncResult(null);
                 return;
             }
@@ -85,7 +95,13 @@ export function useExtranetSync({
             }
         } catch (err) {
             if (mountedRef.current && requestSeqRef.current === seq) {
-                setSyncError(err instanceof Error ? err.message : 'Network error during Extranet sync.');
+                setSyncError(
+                    formatClientError(
+                        'Extranet sync failed. Please try again later.',
+                        err,
+                        isDebug
+                    )
+                );
             }
         } finally {
             inFlightRef.current = false;
@@ -93,7 +109,7 @@ export function useExtranetSync({
                 setIsSyncing(false);
             }
         }
-    }, [scope, segment, folder]);
+    }, [scope, segment, folder, isDebug]);
 
     useEffect(() => {
         setSyncResult(null);

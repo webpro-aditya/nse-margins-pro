@@ -1,10 +1,9 @@
-import React from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
 import { Search } from 'lucide-react';
 
-export default function CliMargins({ segment }: { segment: string }) {
+export default function CliMargins({}: { segment?: string }) {
     return (
         <DashboardLayout header="Client Level Margins">
             <Head title="Client Margins" />

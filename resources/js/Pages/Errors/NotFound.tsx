@@ -1,7 +1,5 @@
-import React from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import V2Layout from '@/Layouts/V2Layout';
-import { Card, CardContent } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import {
@@ -12,9 +10,7 @@ import {
     Coins,
     BarChart3,
     Layers,
-    Search,
-    ShieldAlert,
-    ExternalLink
+    ShieldAlert
 } from 'lucide-react';
 
 interface NotFoundProps {

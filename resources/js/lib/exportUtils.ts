@@ -63,7 +63,7 @@ export function downloadTxt({ filename, headers, rows, title, segment, memberCod
     lines.push(border);
     lines.push(`NSE CLEARING - RISK MANAGEMENT SYSTEM`);
     if (title) lines.push(`REPORT: ${title.toUpperCase()}`);
-    lines.push(`SEGMENT: ${(segment || 'N/A').toUpperCase()} | MEMBER: ${memberCode || '90377'} | AS-ON: ${timestamp}`);
+    lines.push(`SEGMENT: ${(segment || 'N/A').toUpperCase()} | MEMBER: ${memberCode || '-'} | AS-ON: ${timestamp}`);
     lines.push(border);
     lines.push(headers.join('\t'));
     lines.push(subBorder);
@@ -147,9 +147,11 @@ export function extractTableData(tableEl: HTMLTableElement | null): ExportData {
         const trs = thead.querySelectorAll('tr');
         if (trs.length > 0) {
             const lastTr = trs[trs.length - 1];
-            headers = Array.from(lastTr.querySelectorAll('th')).map(th => 
-                (th.textContent || '').replace(/\s+/g, ' ').trim()
-            );
+            if (lastTr) {
+                headers = Array.from(lastTr.querySelectorAll('th')).map(th =>
+                    (th.textContent || '').replace(/\s+/g, ' ').trim()
+                );
+            }
         }
     }
 
@@ -161,7 +163,8 @@ export function extractTableData(tableEl: HTMLTableElement | null): ExportData {
         for (const tr of Array.from(trs)) {
             const tds = Array.from(tr.querySelectorAll('td'));
             // Skip empty/message rows with colspan
-            if (tds.length === 1 && tds[0].hasAttribute('colspan')) {
+            const firstTd = tds[0];
+            if (tds.length === 1 && firstTd?.hasAttribute('colspan')) {
                 continue;
             }
             if (tds.length > 0) {

@@ -128,7 +128,7 @@ class MarginService
 
     public function refreshMargins(string $type, string $segment, array $params = [])
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $segLower = strtolower($segment);
 
         // Service-level lock: prevents concurrent execution on the same segment/type
@@ -192,7 +192,11 @@ class MarginService
             // After saving, fetch the updated data for broadcasting
             // Broadcast lightweight notification instead of full payload
             if (!config('nse.mock_api')) {
-                broadcast(new MarginDataUpdated(['segment' => $segment, 'type' => $type, 'timestamp' => now()->toIso8601String()]));
+                try {
+                    broadcast(new MarginDataUpdated(['segment' => $segment, 'type' => $type, 'timestamp' => now()->toIso8601String()]));
+                } catch (\Throwable $e) {
+                    Log::warning("Broadcast failed for $type - $segment: " . $e->getMessage());
+                }
             }
 
         } catch (\Exception $e) {
@@ -239,7 +243,7 @@ class MarginService
             }
 
             if ($type === 'cli' && empty($snakeRow['mem_code'])) {
-                $snakeRow['mem_code'] = $snakeRow['tm_code'] ?? config('nse.member_code', '90377');
+                $snakeRow['mem_code'] = $snakeRow['tm_code'] ?? (string) (config('nse.member_code') ?? '');
             }
 
             if ($type !== 'cm') {

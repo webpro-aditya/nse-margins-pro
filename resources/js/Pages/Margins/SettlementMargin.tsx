@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
 import { RefreshCcw, User, Eye } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
 import SettlementDetailModal from '@/Components/SettlementDetailModal';
-import { formatAsOnDateTime } from '@/lib/utils';
+import { formatAsOnDateTime, formatClientError } from '@/lib/utils';
+import { PageProps } from '@/types';
 
 interface SettlementMarginProps {
     data?: any;
@@ -17,6 +18,7 @@ export default function SettlementMargin({
     settlementMargins: initialData, 
     segment 
 }: SettlementMarginProps) {
+    const { appDebug } = usePage<PageProps>().props;
     const tableRef = useRef<HTMLTableElement>(null);
     const extractData = (prop: any) => prop?.data ? prop.data : (Array.isArray(prop) ? prop : []);
     
@@ -84,8 +86,6 @@ export default function SettlementMargin({
                     if ((e.dashboardData?.segment || e.segment) !== segment) return;
                     router.reload({ 
                         only: ['settlementMargins'], 
-                        preserveScroll: true, 
-                        preserveState: true,
                         onSuccess: (page: any) => {
                             if (page.props.settlementMargins) setData(extractData(page.props.settlementMargins));
                             setIsRefreshing(false);
@@ -97,7 +97,7 @@ export default function SettlementMargin({
 
         return () => {
             if (window.Echo) {
-                window.Echo.leaveChannel('margins');
+                window.Echo.leave('margins');
             }
         };
     }, [segment]);
@@ -119,13 +119,15 @@ export default function SettlementMargin({
             });
             setTimeout(() => {
                 if (isRefreshing) {
-                    router.reload({ only: ['settlementMargins'], preserveScroll: true, preserveState: true });
+                    router.reload({ only: ['settlementMargins'] });
                     setIsRefreshing(false);
                 }
             }, 6000);
         } catch (error: any) {
             console.error('Failed to dispatch refresh job:', error);
-            setError(error.message || 'Refresh failed');
+            setError(
+                formatClientError('Refresh failed. Please try again later.', error, Boolean(appDebug))
+            );
             setIsRefreshing(false);
         }
     };

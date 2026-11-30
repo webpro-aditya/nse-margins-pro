@@ -102,7 +102,8 @@ class NseTokenService
         Log::info("Fetching new NSE token for segment: {$segment}");
 
         $startTime = microtime(true);
-        $response = Http::withoutVerifying()
+        $response = Http::timeout((int) config('nse.timeout', 30))
+            ->withOptions(['verify' => (bool) config('nse.ssl_verify', true)])
             ->withBasicAuth($consumerKey, $consumerSecret)
             ->withHeaders([
                 'nonce' => $nonce,

@@ -34,8 +34,8 @@ use Inertia\Inertia;
 // Public routes (accessible to everyone)
 Route::get('/', function () {
     return Inertia::render('Welcome', [
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
+        'laravelVersion' => config('app.debug') ? Application::VERSION : null,
+        'phpVersion' => config('app.debug') ? PHP_VERSION : null,
     ]);
 })->name('home');
 

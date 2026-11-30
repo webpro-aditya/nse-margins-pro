@@ -14,7 +14,7 @@ class NseMsgIdService
      */
     public function generate(): string
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $date = date('Ymd');
         $cacheKey = "nse:msgid:{$date}";
 

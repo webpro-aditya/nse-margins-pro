@@ -17,7 +17,7 @@ class EgrController extends Controller
 
     public function index(Request $request): Response
     {
-        $memberCode = config('nse.member_code', '90377');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $segment = 'egr';
         $dashboardData = [];
         $error = null;
@@ -26,7 +26,7 @@ class EgrController extends Controller
             $dashboardData = $this->marginService->getDashboardData($memberCode, $segment);
         } catch (\Exception $e) {
             Log::error("Failed to fetch EGR dashboard data: " . $e->getMessage());
-            $error = 'Unable to load margin data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load margin data. Please try again later.', $e);
         }
 
         return Inertia::render('Margins/EgrMargins', [

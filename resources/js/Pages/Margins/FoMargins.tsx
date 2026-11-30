@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
@@ -21,10 +21,7 @@ interface FoMarginsProps {
 export default function FoMargins({
     data: initialData,
     tmMargins: initialTm = [],
-    cmMargins: initialCm = [],
     cliMargins: initialCli = [],
-    securityMargins: initialSec = [],
-    settlementMargins: initialSet = [],
     segment
 }: FoMarginsProps) {
     const [viewMode, setViewMode] = useState<'total' | 'prop_breakup' | 'cli_margins'>('total');
@@ -90,8 +87,6 @@ export default function FoMargins({
 
                     router.reload({ 
                         only: ['tmMargins', 'cliMargins', 'data'], 
-                        preserveScroll: true, 
-                        preserveState: true,
                         onSuccess: (page: any) => {
                             if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
                             if (page.props.cliMargins) setCliData(extractData(page.props.cliMargins));
@@ -108,8 +103,8 @@ export default function FoMargins({
         };
     }, [segment]);
 
-    const headerTmCode = tmData?.[0]?.tm_cp_code || '90377';
-    const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const headerTmCode = tmData?.[0]?.tm_cp_code || '-';
+    const headerTmName = tmData?.[0]?.tm_cp_name || 'Trading Member';
     const latestTimestamp = viewMode === 'cli_margins' 
         ? (cliData?.[0]?.updated_at || tmData?.[0]?.updated_at)
         : tmData?.[0]?.updated_at;

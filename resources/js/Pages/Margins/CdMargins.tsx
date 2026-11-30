@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
 import { RefreshCcw, User } from 'lucide-react';
 import ExportButtons from '@/Components/ExportButtons';
-import { formatAsOnDateTime } from '@/lib/utils';
+import { formatAsOnDateTime, formatClientError } from '@/lib/utils';
 import { useMarginRefresh } from '@/Hooks/useMarginRefresh';
+import { PageProps } from '@/types';
 
 interface CdMarginsProps {
     data?: any;
@@ -17,12 +18,13 @@ interface CdMarginsProps {
     segment: string;
 }
 
-export default function CdMargins({ 
+export default function CdMargins({
     tmMargins: initialTm,
-    segment 
+    segment
 }: CdMarginsProps) {
     const extractData = (prop: any) => prop?.data ? prop.data : (Array.isArray(prop) ? prop : []);
-    
+
+    const { appDebug } = usePage<PageProps>().props;
     const [data, setData] = useState<any[]>(extractData(initialTm));
     const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +65,7 @@ export default function CdMargins({
         },
         onError: (err: any) => {
             console.error('Failed to dispatch refresh job:', err);
-            setError(err?.message || 'Refresh failed');
+            setError(formatClientError('Refresh failed. Please try again later.', err, Boolean(appDebug)));
         },
     });
 
@@ -74,10 +76,8 @@ export default function CdMargins({
                     const eventSegment = (e.dashboardData?.segment || e.segment || '').toLowerCase();
                     if (eventSegment && eventSegment !== (segment || 'cd').toLowerCase()) return;
 
-                    router.reload({ 
-                        only: ['tmMargins', 'data'], 
-                        preserveScroll: true, 
-                        preserveState: true,
+                    router.reload({
+                        only: ['tmMargins', 'data'],
                         onSuccess: (page: any) => {
                             if (page.props.tmMargins) setData(extractData(page.props.tmMargins));
                             setIsRefreshing(false);
@@ -115,8 +115,8 @@ export default function CdMargins({
         return { headers, rows };
     };
 
-    const headerTmCode = data?.[0]?.tm_cp_code || '90377';
-    const headerTmName = data?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const headerTmCode = data?.[0]?.tm_cp_code || '-';
+    const headerTmName = data?.[0]?.tm_cp_name || 'Trading Member';
     const asOnDateTime = formatAsOnDateTime(data?.[0]?.updated_at);
 
     return (
@@ -166,7 +166,7 @@ export default function CdMargins({
                                 <option>COLLATERALS</option>
                             </select>
                         </div>
-                        <ExportButtons 
+                        <ExportButtons
                             getData={getExportData}
                             title={`${segment.toUpperCase()} MARGIN SUMMARY`}
                             segment={segment}
@@ -190,54 +190,54 @@ export default function CdMargins({
 
                         <div className="overflow-x-auto border border-slate-300 rounded shadow-sm">
                             <table className="w-full text-xs text-left border-collapse">
-                            <thead className="bg-[#800000] text-white">
-                                <tr>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">TM/CP Code</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Cash Collat.</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Non-Cash Collat.</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Effective Deposit</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Prop Margin</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Cli Margin</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Total Margin</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Utilization %</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">TM Margin</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">IUMTM</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Ini Margin</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">COBG</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Delivery Margin</th>
-                                    <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Extr. Loss Margin</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {data && data.length > 0 ? data.map((row, i) => (
-                                    <tr key={i} className="hover:bg-slate-50 border-b border-slate-200 transition-colors">
-                                        <td className="border border-slate-300 px-3 py-2 text-center font-bold text-slate-800">{row.tm_cp_code}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cash_collateral)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.non_cash_collateral)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right font-semibold text-slate-800">₹{Number(row.effective_deposit)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.prop_margin)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cli_margin)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right font-bold text-indigo-700">₹{Number(row.total_margin)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right font-bold">{row.utilization}%</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.tm_cp_margin)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right text-red-600">₹{Number(row.iumtm)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.ini_margin)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cobg)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.delivery_margin)?.toLocaleString()}</td>
-                                        <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.extrme_loss_margin)?.toLocaleString()}</td>
-                                    </tr>
-                                )) : (
+                                <thead className="bg-[#800000] text-white">
                                     <tr>
-                                        <td colSpan={14} className="text-center p-8 text-slate-500 font-medium bg-slate-50/50">No data available</td>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">TM/CP Code</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Cash Collat.</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Non-Cash Collat.</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Effective Deposit</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Prop Margin</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Cli Margin</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Total Margin</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Utilization %</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">TM Margin</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">IUMTM</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Ini Margin</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">COBG</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Delivery Margin</th>
+                                        <th className="border border-slate-400 px-3 py-2.5 text-center font-semibold">Extr. Loss Margin</th>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    {data && data.length > 0 ? data.map((row, i) => (
+                                        <tr key={i} className="hover:bg-slate-50 border-b border-slate-200 transition-colors">
+                                            <td className="border border-slate-300 px-3 py-2 text-center font-bold text-slate-800">{row.tm_cp_code}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cash_collateral)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.non_cash_collateral)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right font-semibold text-slate-800">₹{Number(row.effective_deposit)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.prop_margin)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cli_margin)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right font-bold text-indigo-700">₹{Number(row.total_margin)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right font-bold">{row.utilization}%</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.tm_cp_margin)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right text-red-600">₹{Number(row.iumtm)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.ini_margin)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.cobg)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.delivery_margin)?.toLocaleString()}</td>
+                                            <td className="border border-slate-300 px-3 py-2 text-right">₹{Number(row.extrme_loss_margin)?.toLocaleString()}</td>
+                                        </tr>
+                                    )) : (
+                                        <tr>
+                                            <td colSpan={14} className="text-center p-8 text-slate-500 font-medium bg-slate-50/50">No data available</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                        {renderPagination(initialTm)}
                     </div>
-                    {renderPagination(initialTm)}
                 </div>
             </div>
-        </div>
-    </DashboardLayout>
-);
+        </DashboardLayout>
+    );
 }

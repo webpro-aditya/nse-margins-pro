@@ -6,7 +6,9 @@ $domain = env('NSE_DOMAIN', $env === 'live' ? 'https://www.connect2nsccl.com' : 
 
 return [
     'env' => $env,
-    'mock_api' => env('NSE_MOCK_API', false),
+    'mock_api' => (bool) env('NSE_MOCK_API', false),
+    'ssl_verify' => (bool) env('NSE_SSL_VERIFY', true),
+    'timeout' => (int) env('NSE_HTTP_TIMEOUT', 30),
     'domain' => $domain,
     'segments' => [
         'cm' => [
@@ -30,7 +32,7 @@ return [
     'consumer_key' => env('NSE_CONSUMER_KEY'),
     'consumer_secret' => env('NSE_CONSUMER_SECRET'),
     'private_key_path' => storage_path(env('NSE_PRIVATE_KEY_PATH', 'app/private/private_key.pem')),
-    'token_ttl' => env('NSE_TOKEN_TTL', 3500),
+    'token_ttl' => (int) env('NSE_TOKEN_TTL', 3500),
     'rate_limits' => [
         'token' => 60,
         'margins' => 10,
@@ -38,7 +40,7 @@ return [
         'inquiry' => 10,
     ],
     'auto_refresh' => [
-        'enabled' => env('MARGIN_AUTO_REFRESH_ENABLED', true),
+        'enabled' => (bool) env('MARGIN_AUTO_REFRESH_ENABLED', true),
         'interval_seconds' => (int) env('MARGIN_AUTO_REFRESH_INTERVAL', 30),
         'market_open' => env('MARGIN_MARKET_OPEN', '09:15'),
         'market_close' => env('MARGIN_MARKET_CLOSE', '15:35'),

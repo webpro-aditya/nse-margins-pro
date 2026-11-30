@@ -193,3 +193,29 @@ if (! function_exists('encryptExtranetPassword')) {
     }
 }
 
+if (! function_exists('formatAppErrorMessage')) {
+    /**
+     * Format error messages for client responses/UI:
+     * hide error details when APP_DEBUG (config('app.debug')) is false.
+     */
+    function formatAppErrorMessage(string $genericMessage, string|\Throwable|null $details = null): string
+    {
+        if (! config('app.debug', false)) {
+            return $genericMessage;
+        }
+
+        $detailText = $details instanceof \Throwable
+            ? trim($details->getMessage())
+            : trim((string) $details);
+
+        if ($detailText === '') {
+            return $genericMessage;
+        }
+
+        return str_contains($detailText, $genericMessage)
+            ? $detailText
+            : "{$genericMessage} ({$detailText})";
+    }
+}
+
+

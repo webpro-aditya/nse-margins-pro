@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
@@ -24,12 +24,8 @@ interface EgrMarginsProps {
 export default function EgrMargins({
     data: initialData,
     tmMargins: initialTm = [],
-    cmMargins: initialCm = [],
-    cliMargins: initialCli = [],
     securityMargins: initialSec = [],
     settlementMargins: initialSet = [],
-    segment = 'egr',
-    error
 }: EgrMarginsProps) {
     const [viewMode, setViewMode] = useState<'total' | 'settlement' | 'security'>('total');
 
@@ -126,8 +122,6 @@ export default function EgrMargins({
                     if ((e.dashboardData?.segment || e.segment)?.toLowerCase() !== 'egr') return;
                     router.reload({
                         only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
-                        preserveScroll: true,
-                        preserveState: true,
                         onSuccess: (page: any) => {
                             if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
                             if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
@@ -140,13 +134,13 @@ export default function EgrMargins({
 
         return () => {
             if (window.Echo) {
-                window.Echo.leaveChannel('margins');
+                window.Echo.leave('margins');
             }
         };
     }, []);
 
-    const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || '90377';
-    const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || '-';
+    const headerTmName = tmData?.[0]?.tm_cp_name || 'Trading Member';
     const latestTimestamp = (
         viewMode === 'security'
             ? (secData?.[0]?.updated_at || tmData?.[0]?.updated_at)

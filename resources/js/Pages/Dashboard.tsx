@@ -12,28 +12,18 @@ interface DashboardProps {
     segment?: string;
 }
 
-export default function Dashboard({ securityMargins: initSecMargins, cmMargins: initCmMargins, tmMargins: initTmMargins, mwplData, segment: initSegment = 'CM' }: DashboardProps) {
+export default function Dashboard({ securityMargins: initSecMargins, mwplData, segment: initSegment = 'CM' }: DashboardProps) {
   const { mockApi } = usePage<any>().props;
   const extractData = (prop: any) => prop?.data ? prop.data : (Array.isArray(prop) ? prop : []);
 
   const [activeTab, setActiveTab] = useState(initSegment);
   const [liveMwpl, setLiveMwpl] = useState<any[]>(mwplData || []);
   const [securityMargins, setSecurityMargins] = useState<any[]>(extractData(initSecMargins));
-  const [cmMargins, setCmMargins] = useState<any[]>(extractData(initCmMargins));
-  const [tmMargins, setTmMargins] = useState<any[]>(extractData(initTmMargins));
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     setSecurityMargins(extractData(initSecMargins));
   }, [initSecMargins]);
-
-  useEffect(() => {
-    setCmMargins(extractData(initCmMargins));
-  }, [initCmMargins]);
-
-  useEffect(() => {
-    setTmMargins(extractData(initTmMargins));
-  }, [initTmMargins]);
 
   useEffect(() => {
     if (mockApi) return; // Do not override dummy data with real-time API data
@@ -52,12 +42,8 @@ export default function Dashboard({ securityMargins: initSecMargins, cmMargins: 
             // Fallback: If websocket fails or takes too long, force a silent Inertia reload after 3s
             router.reload({
                 only: ['securityMargins', 'cmMargins', 'tmMargins'],
-                preserveState: true,
-                preserveScroll: true,
                 onSuccess: (page: any) => {
                     if (page.props.securityMargins) setSecurityMargins(extractData(page.props.securityMargins));
-                    if (page.props.cmMargins) setCmMargins(extractData(page.props.cmMargins));
-                    if (page.props.tmMargins) setTmMargins(extractData(page.props.tmMargins));
                     setIsRefreshing(false);
                 }
             });
@@ -66,8 +52,8 @@ export default function Dashboard({ securityMargins: initSecMargins, cmMargins: 
 
     return () => {
         if (window.Echo) {
-            window.Echo.leaveChannel('mwpl');
-            window.Echo.leaveChannel('margins');
+            window.Echo.leave('mwpl');
+            window.Echo.leave('margins');
         }
     }
   }, [activeTab]);

@@ -7,8 +7,8 @@ import { ROUTES } from '@/Constants/routes';
 import type { PageProps } from '@/types';
 
 interface WelcomeProps extends PageProps {
-    laravelVersion: string;
-    phpVersion: string;
+    laravelVersion?: string | null;
+    phpVersion?: string | null;
 }
 
 export default function Welcome({ laravelVersion, phpVersion, auth }: WelcomeProps) {
@@ -45,7 +45,9 @@ export default function Welcome({ laravelVersion, phpVersion, auth }: WelcomePro
                     <div className="max-w-2xl animate-fade-in">
                         <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 border border-primary/20 px-4 py-1.5 text-sm text-primary mb-6">
                             <Zap className="h-3.5 w-3.5" />
-                            Built with Laravel {laravelVersion} &middot; PHP {phpVersion}
+                            {laravelVersion && phpVersion
+                                ? <>Built with Laravel {laravelVersion} &middot; PHP {phpVersion}</>
+                                : 'NSE Clearing Margin & Risk Platform'}
                         </div>
 
                         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight mb-4">

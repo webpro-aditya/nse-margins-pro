@@ -55,6 +55,7 @@ class HandleInertiaRequests extends Middleware
             ],
 
             'mockApi' => config('nse.mock_api', false),
+            'appDebug' => (bool) config('app.debug', false),
 
             'flash' => [
                 'success' => fn () => $request->hasSession() ? $request->session()->get('success') : null,

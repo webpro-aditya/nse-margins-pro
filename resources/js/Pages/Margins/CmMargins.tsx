@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
@@ -24,12 +24,9 @@ interface CmMarginsProps {
 export default function CmMargins({
     data: initialData,
     tmMargins: initialTm = [],
-    cmMargins: initialCm = [],
-    cliMargins: initialCli = [],
     securityMargins: initialSec = [],
     settlementMargins: initialSet = [],
     segment,
-    error
 }: CmMarginsProps) {
     const [viewMode, setViewMode] = useState<'total' | 'settlement' | 'security'>('total');
 
@@ -124,8 +121,6 @@ export default function CmMargins({
 
                     router.reload({
                         only: ['tmMargins', 'securityMargins', 'settlementMargins', 'cmMargins', 'data'],
-                        preserveScroll: true,
-                        preserveState: true,
                         onSuccess: (page: any) => {
                             if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins));
                             if (page.props.securityMargins) setSecData(extractData(page.props.securityMargins));
@@ -144,8 +139,8 @@ export default function CmMargins({
     }, [segment]);
 
     const segUpper = (segment || 'cm').toUpperCase();
-    const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || '90377';
-    const headerTmName = tmData?.[0]?.tm_cp_name || 'ACME CAPITAL MARKET LTD';
+    const headerTmCode = tmData?.[0]?.tm_cp_code || tmData?.[0]?.mem_code || '-';
+    const headerTmName = tmData?.[0]?.tm_cp_name || 'Trading Member';
     const latestTimestamp = (
         viewMode === 'security'
             ? (secData?.[0]?.updated_at || tmData?.[0]?.updated_at)

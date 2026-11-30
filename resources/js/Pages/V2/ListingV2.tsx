@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Head, router } from '@inertiajs/react';
 import V2Layout from '@/Layouts/V2Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -147,8 +147,6 @@ export default function ListingV2({
 
                     router.reload({
                         only: propsToReload.length > 0 ? propsToReload : ['tmMargins', 'cmMargins', 'cliMargins', 'securityMargins', 'settlementMargins', 'data'],
-                        preserveScroll: true,
-                        preserveState: true,
                         onSuccess: (page: any) => {
                             if (page.props.tmMargins) setTmData(extractData(page.props.tmMargins).length > 0 ? extractData(page.props.tmMargins) : extractData(page.props.data));
                             if (page.props.cmMargins) setCmData(extractData(page.props.cmMargins));
@@ -196,8 +194,8 @@ export default function ListingV2({
     };
 
     // Member information
-    const memberCode = tmData?.[0]?.tm_cp_code || cmData?.[0]?.mem_code || setData?.[0]?.tm_cp_code || '90377';
-    const memberName = tmData?.[0]?.tm_cp_name || cmData?.[0]?.mem_name || 'ACME CAPITAL MARKET LTD';
+    const memberCode = tmData?.[0]?.tm_cp_code || cmData?.[0]?.mem_code || setData?.[0]?.tm_cp_code || '-';
+    const memberName = tmData?.[0]?.tm_cp_name || cmData?.[0]?.mem_name || 'Trading Member';
     const latestTimestamp =
         (seg === 'cm' || seg === 'slb')
             ? (cmView === 'security'

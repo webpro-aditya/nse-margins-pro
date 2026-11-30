@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { useState, useRef, useEffect } from 'react';
 import { usePage } from '@inertiajs/react';
 import '../../css/dashboard-style.css';
@@ -66,7 +66,7 @@ export default function DashboardLayout({ children, header }: DashboardLayoutPro
                 onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
               >
                 <div className="flex flex-col text-right leading-tight">
-                  <span className="text-[11px] font-bold text-gray-700">{auth.user.name}</span>
+                  <span className="text-[11px] font-bold text-gray-700">{auth.user?.name || 'User'}</span>
                   <span className="text-[9px] text-gray-400 font-medium">rms</span>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-gray-500" />

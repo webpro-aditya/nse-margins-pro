@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { usePage } from '@inertiajs/react';
 import { X, Search, FileDown, Layers, AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
-import { Input } from '@/Components/ui/input';
+import { formatClientError } from '@/lib/utils';
+import { PageProps } from '@/types';
 
 export interface SettlementRowData {
     id?: number | string;
@@ -62,6 +64,7 @@ export default function SettlementDetailModal({
     segment: propSegment,
     isModern = false,
 }: SettlementDetailModalProps) {
+    const { appDebug } = usePage<PageProps>().props;
     const [securities, setSecurities] = useState<SecurityRowData[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
@@ -102,7 +105,13 @@ export default function SettlementDetailModal({
                 }
             } catch (err: any) {
                 console.error('Error fetching settlement securities details:', err);
-                setError(err.message || 'Unable to fetch underlying security breakdown.');
+                setError(
+                    formatClientError(
+                        'Unable to fetch underlying security breakdown.',
+                        err,
+                        Boolean(appDebug)
+                    )
+                );
             } finally {
                 setLoading(false);
             }
@@ -135,7 +144,24 @@ export default function SettlementDetailModal({
     });
 
     // Compute totals for table footer
-    const totals = filteredSecurities.reduce(
+    interface SettlementTotals {
+        buyQty: number;
+        buyVal: number;
+        buyMargin: number;
+        sellQty: number;
+        sellVal: number;
+        sellMargin: number;
+        netQty: number;
+        netVal: number;
+        obligation: number;
+        lendFee: number;
+        icmtm: number;
+        epiQty: number;
+        epiFunds: number;
+        totalMargin: number;
+    }
+
+    const totals = filteredSecurities.reduce<SettlementTotals>(
         (acc, row) => {
             acc.buyQty += Number(row.buy_qty) || 0;
             acc.buyVal += Number(row.buy_value) || 0;

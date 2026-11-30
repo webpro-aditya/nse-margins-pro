@@ -22,7 +22,7 @@ class MarginController extends Controller
 
     public function dashboard(\Illuminate\Http\Request $request)
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $segment = $request->query('segment', 'cm');
         $dashboardData = [];
         $mwplData = [];
@@ -38,7 +38,7 @@ class MarginController extends Controller
             }
         } catch (\Exception $e) {
             Log::error("Failed to fetch main dashboard data: " . $e->getMessage());
-            $error = 'Unable to load dashboard data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load dashboard data. Please try again later.', $e);
         }
 
         return Inertia::render('Dashboard', [
@@ -53,7 +53,7 @@ class MarginController extends Controller
 
     public function dashboardV2(Request $request)
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $segment = $request->query('segment', 'cm');
         $dashboardData = [];
         $mwplData = [];
@@ -69,7 +69,7 @@ class MarginController extends Controller
             }
         } catch (\Exception $e) {
             Log::error("Failed to fetch main dashboard data v2: " . $e->getMessage());
-            $error = 'Unable to load dashboard data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load dashboard data. Please try again later.', $e);
         }
 
         return Inertia::render('V2/DashboardV2', [
@@ -84,7 +84,7 @@ class MarginController extends Controller
 
     public function dashboardV3(Request $request)
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $segment = $request->query('segment', 'cm');
         $dashboardData = [];
         $mwplData = [];
@@ -100,7 +100,7 @@ class MarginController extends Controller
             }
         } catch (\Exception $e) {
             Log::error("Failed to fetch main dashboard data v3: " . $e->getMessage());
-            $error = 'Unable to load dashboard data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load dashboard data. Please try again later.', $e);
         }
 
         return Inertia::render('V3/DashboardV3', [
@@ -115,7 +115,7 @@ class MarginController extends Controller
 
     public function marginsV3($segment)
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $dashboardData = [];
         $error = null;
 
@@ -123,7 +123,7 @@ class MarginController extends Controller
             $dashboardData = $this->marginService->getDashboardData($memberCode, $segment);
         } catch (\Exception $e) {
             Log::error("Failed to fetch margins v3 data: " . $e->getMessage());
-            $error = 'Unable to load margin data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load margin data. Please try again later.', $e);
         }
 
         return Inertia::render('V3/ListingV3', [
@@ -139,7 +139,7 @@ class MarginController extends Controller
     }
     public function marginsV2($segment)
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $dashboardData = [];
         $error = null;
 
@@ -147,7 +147,7 @@ class MarginController extends Controller
             $dashboardData = $this->marginService->getDashboardData($memberCode, $segment);
         } catch (\Exception $e) {
             Log::error("Failed to fetch margins v2 data: " . $e->getMessage());
-            $error = 'Unable to load margin data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load margin data. Please try again later.', $e);
         }
 
         return Inertia::render('V2/ListingV2', [
@@ -208,7 +208,12 @@ class MarginController extends Controller
             ]);
         } catch (\Throwable $e) {
             $lock->release();
-            throw $e;
+            Log::error("Margin refresh failed ({$segment}/{$type}): " . $e->getMessage());
+
+            return response()->json([
+                'status' => 'error',
+                'message' => formatAppErrorMessage('Failed to dispatch refresh. Please try again later.', $e),
+            ], 500);
         }
     }
 
@@ -247,7 +252,12 @@ class MarginController extends Controller
             ]);
         } catch (\Throwable $e) {
             $lock->release();
-            throw $e;
+            Log::error("Margin refresh failed ({$segment}/{$type}): " . $e->getMessage());
+
+            return response()->json([
+                'status' => 'error',
+                'message' => formatAppErrorMessage('Failed to dispatch refresh. Please try again later.', $e),
+            ], 500);
         }
     }
 

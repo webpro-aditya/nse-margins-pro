@@ -32,13 +32,27 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $response;
             }
 
-            if ($response->getStatusCode() === 404) {
+            $status = $response->getStatusCode();
+
+            if ($status === 419) {
+                return back()->with('error', 'The page expired, please try again.');
+            }
+
+            if ($status === 404) {
                 return Inertia::render('Errors/NotFound', [
                     'status' => 404,
                     'url' => $request->getRequestUri(),
                 ])
-                ->toResponse($request)
-                ->setStatusCode(404);
+                    ->toResponse($request)
+                    ->setStatusCode(404);
+            }
+
+            if ($status === 403 || $status === 503 || ($status === 500 && ! app()->hasDebugModeEnabled())) {
+                return Inertia::render('Error', [
+                    'status' => $status,
+                ])
+                    ->toResponse($request)
+                    ->setStatusCode($status);
             }
 
             return $response;

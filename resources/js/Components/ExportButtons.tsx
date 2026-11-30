@@ -18,7 +18,7 @@ export default function ExportButtons({
     getData,
     title = 'MARGINS DETAIL',
     segment = '',
-    memberCode = '90377',
+    memberCode = '-',
     filenamePrefix,
     className = 'flex gap-2'
 }: ExportButtonsProps) {

@@ -1,10 +1,9 @@
-import React from 'react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Head } from '@inertiajs/react';
 import { Button } from '@/Components/ui/button';
 import { Download, Printer } from 'lucide-react';
 
-export default function TmMargins({ data, segment }: { data: any[], segment: string }) {
+export default function TmMargins({ data }: { data: any[], segment?: string }) {
     return (
         <DashboardLayout header="TM Detailed Margins">
             <Head title="TM Margins" />

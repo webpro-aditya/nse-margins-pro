@@ -16,7 +16,7 @@ class CdController extends Controller
 
     public function index(Request $request): Response
     {
-        $memberCode = config('nse.member_code');
+        $memberCode = (string) (config('nse.member_code') ?? '');
         $segment = 'cd';
         $dashboardData = [];
         $error = null;
@@ -25,7 +25,7 @@ class CdController extends Controller
             $dashboardData = $this->marginService->getDashboardData($memberCode, $segment);
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error("Failed to fetch CD dashboard data: " . $e->getMessage());
-            $error = 'Unable to load margin data. Please try again later.';
+            $error = formatAppErrorMessage('Unable to load margin data. Please try again later.', $e);
         }
 
         return Inertia::render('Margins/CdMargins', [

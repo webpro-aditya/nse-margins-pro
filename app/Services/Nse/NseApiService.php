@@ -341,7 +341,7 @@ class NseApiService
             return [];
         }
 
-        $memCode = config('nse.member_code', '90377');
+        $memCode = (string) (config('nse.member_code') ?? '');
         $parsed = [];
         foreach ($records as $item) {
             $parsed[] = [
@@ -369,7 +369,7 @@ class NseApiService
     public function getMwpl(): array
     {
         $startTime = microtime(true);
-        $memCode = config('nse.member_code', '90377');
+        $memCode = (string) (config('nse.member_code') ?? '');
         $payload = [
             'version' => '2.0',
             'data' => [
@@ -558,9 +558,6 @@ class NseApiService
 
             if ($response->status() === 404) {
                 $this->logApiCall($segment, $endpoint, $payload, 404, null, "Endpoint not available on this gateway", $durationMs);
-                if (strtolower($segment) === 'slb') {
-                    return $this->getMockData($parserType, $segment, config('nse.member_code', '90377'));
-                }
                 return [];
             }
 
@@ -645,17 +642,21 @@ class NseApiService
             $tokenData['iv']
         );
 
-        Log::info("Encrypted Request Payload for {$endpoint}: " . json_encode($encryptedPayload));
+        if (config('app.debug')) {
+            Log::debug("Encrypted Request Payload for {$endpoint}: " . json_encode($encryptedPayload));
+        }
 
-        $response = Http::withoutVerifying()->withHeaders([
-            'Authorization' => 'Bearer ' . $tokenData['enc_access_token'],
-            'nonce' => generateNseNonce(),
-            'consumerKey' => config('nse.consumer_key'),
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json',
-            'User-Agent' => '/',
-            'Accept-Encoding' => '',
-        ])->post($url, $encryptedPayload);
+        $response = Http::timeout((int) config('nse.timeout', 30))
+            ->withOptions(['verify' => (bool) config('nse.ssl_verify', true)])
+            ->withHeaders([
+                'Authorization' => 'Bearer ' . $tokenData['enc_access_token'],
+                'nonce' => generateNseNonce(),
+                'consumerKey' => config('nse.consumer_key'),
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'User-Agent' => '/',
+                'Accept-Encoding' => '',
+            ])->post($url, $encryptedPayload);
 
         // Handle Token Expiry
         if ($response->status() === 401) {
@@ -680,7 +681,9 @@ class NseApiService
             if (isset($decoded['data'])) {
                 try {
                     $decryptedString = nseAesDecrypt($decoded['data'], $tokenData['key'], $tokenData['iv']);
-                    Log::info("NSE API encrypted response ({$response->status()}): {$url}. Body: {$decryptedString}");
+                    if (config('app.debug')) {
+                        Log::debug("NSE API encrypted response ({$response->status()}): {$url}. Body: {$decryptedString}");
+                    }
                     if ($response->status() === 400) {
                         return $response;
                     }

@@ -48,3 +48,26 @@ export function formatDate(dateInput?: string | Date | null, includeTime: boolea
 export function formatAsOnDateTime(dateInput?: string | Date | null): string {
     return formatDate(dateInput || new Date(), true);
 }
+
+/**
+ * Formats error message text for client UI, showing exception/error details
+ * only when APP_DEBUG (appDebug) is enabled.
+ */
+export function formatClientError(
+    genericMessage: string,
+    error?: unknown,
+    debug: boolean = false
+): string {
+    if (!debug) {
+        return genericMessage;
+    }
+
+    const detail =
+        error instanceof Error
+            ? error.message
+            : typeof error === 'string'
+              ? error.trim()
+              : '';
+
+    return detail ? detail : genericMessage;
+}
